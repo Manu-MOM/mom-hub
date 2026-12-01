@@ -1,6 +1,15 @@
 /* =====================================================================
  * criteres-eval.js — Référentiel des critères d'évaluation (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.1 — 1er décembre 2026 — EVAL-JOUEUR Avenant E, lot E2
+ *   FAIT FOI Conception-EVAL-JOUEUR-v1.md §13 (D51–D58, gelé le
+ *   01/12/2026), sql_289, data/criteres-eval.json v1.2.
+ *   v1.1 : échelle à 5 niveaux ('1' = meilleur) pour la note du match et
+ *          les critères (D51), libellés et couleurs lus dans la section
+ *          « niveaux » du référentiel (D56) ; ancienne échelle V/O/R
+ *          toujours lisible (D55) ; règles des points à travailler (D53) :
+ *          ouverts d'office en 3, 4, 5 (et O, R), possibles en 1 et 2,
+ *          jamais sous V ni sans note. Ajout pur : API v1.0 inchangée.
  * Version : v1.0 — 22 novembre 2026 — EVAL-JOUEUR Avenant C, lot C3
  *   FAIT FOI Conception-EVAL-JOUEUR-v1.md §11 (D29–D44, gelé le
  *   22/11/2026), sql_286, data/criteres-eval.json v1.1.
@@ -151,6 +160,78 @@
       : [{ code: 'atteint', libelle: 'Atteint' }, { code: 'en_partie', libelle: 'En partie' }, { code: 'pas_atteint', libelle: 'Pas atteint' }];
   }
 
+  // ------------------------------------------------------------------
+  // v1.1 (Avenant E) — niveaux 1 à 5 et ancienne échelle V/O/R
+  // ------------------------------------------------------------------
+  var NIV_REPLI = {
+    match: [{ code: '1', libelle: 'Match de référence' }, { code: '2', libelle: 'Très bon match' },
+      { code: '3', libelle: 'Dans le match' }, { code: '4', libelle: 'Match moyen' }, { code: '5', libelle: 'Match difficile' }],
+    critere: [{ code: '1', libelle: 'Point fort' }, { code: '2', libelle: 'Solide' }, { code: '3', libelle: 'Correct' },
+      { code: '4', libelle: 'Fragile' }, { code: '5', libelle: 'À travailler' }],
+    couleurs: { '1': { fond: '#1f5a32', texte: '#ffffff' }, '2': { fond: '#2f7d3f', texte: '#ffffff' },
+      '3': { fond: '#d4a93a', texte: '#0c3d24' }, '4': { fond: '#a85a08', texte: '#ffffff' }, '5': { fond: '#b8341f', texte: '#ffffff' } },
+    ouvrent_points_a_travailler: ['3', '4', '5'],
+    ancienne_echelle: {
+      V: { match: 'Gros match', critere: 'Acquis', fond: '#2d7a3e', texte: '#ffffff' },
+      O: { match: 'Dans le match', critere: 'En progrès', fond: '#b86e0a', texte: '#ffffff' },
+      R: { match: 'Match difficile', critere: 'À travailler', fond: '#c73e3e', texte: '#ffffff' }
+    }
+  };
+  function niv() {
+    var n = ref && ref.niveaux;
+    return {
+      match: n && Array.isArray(n.match) && n.match.length === 5 ? n.match : NIV_REPLI.match,
+      critere: n && Array.isArray(n.critere) && n.critere.length === 5 ? n.critere : NIV_REPLI.critere,
+      couleurs: n && n.couleurs ? n.couleurs : NIV_REPLI.couleurs,
+      ouvrent: n && Array.isArray(n.ouvrent_points_a_travailler) ? n.ouvrent_points_a_travailler : NIV_REPLI.ouvrent_points_a_travailler,
+      ancienne: n && n.ancienne_echelle ? n.ancienne_echelle : NIV_REPLI.ancienne_echelle
+    };
+  }
+  /** '1' à '5' (nouvelle échelle). */
+  function estNiveau(v) { return v === '1' || v === '2' || v === '3' || v === '4' || v === '5'; }
+  /** 'V', 'O', 'R' (ancienne échelle, D55). */
+  function estAncien(v) { return v === 'V' || v === 'O' || v === 'R'; }
+
+  /** Les 5 niveaux d'un type ('match' | 'critere') : [{ code, libelle, fond, texte }]. */
+  function niveaux(type) {
+    var n = niv();
+    var l = type === 'match' ? n.match : n.critere;
+    return l.map(function (x) {
+      var c = n.couleurs[x.code] || NIV_REPLI.couleurs[x.code] || {};
+      return { code: String(x.code), libelle: x.libelle, fond: c.fond, texte: c.texte };
+    });
+  }
+
+  /**
+   * Infos d'une valeur enregistrée (1..5 ou V/O/R), ou null.
+   * { code, libelle, fond, texte, ancien }.
+   */
+  function infoNiveau(v, type) {
+    if (estNiveau(v)) {
+      var x = niveaux(type).filter(function (y) { return y.code === v; })[0];
+      return x ? { code: v, libelle: x.libelle, fond: x.fond, texte: x.texte, ancien: false } : null;
+    }
+    if (estAncien(v)) {
+      var a = niv().ancienne[v] || NIV_REPLI.ancienne_echelle[v];
+      return { code: v, libelle: type === 'match' ? a.match : a.critere, fond: a.fond, texte: a.texte, ancien: true };
+    }
+    return null;
+  }
+
+  /** Points à travailler ouverts d'office (3, 4, 5 ; O, R de l'ancienne échelle) — D53. */
+  function ouvreTravail(v) { return estAncien(v) ? (v === 'O' || v === 'R') : niv().ouvrent.indexOf(v) >= 0; }
+  /** Points à travailler possibles (tout niveau 1..5, O, R ; jamais V ni sans note) — D53, sql_289. */
+  function travailPossible(v) { return estNiveau(v) || v === 'O' || v === 'R'; }
+  /** Niveau « au vert » (1, 2, ou V). */
+  function auVert(v) { return v === '1' || v === '2' || v === 'V'; }
+  /** Deux valeurs comparables (même échelle). */
+  function comparables(a, b) { return !!(a && b && ((estNiveau(a) && estNiveau(b)) || (estAncien(a) && estAncien(b)))); }
+  /** Variables CSS --niv / --niv-txt d'une valeur (chaîne pour l'attribut style), '' si aucune. */
+  function styleNiveau(v, type) {
+    var i = infoNiveau(v, type || 'critere');
+    return i ? '--niv:' + i.fond + ';--niv-txt:' + i.texte : '';
+  }
+
   function estCharge() { return !!ref; }
 
   window.CriteresEval = {
@@ -165,6 +246,16 @@
     libelle: libelle,
     seuil: seuil,
     messageAlerte: messageAlerte,
-    resultatsObjectifs: resultatsObjectifs
+    resultatsObjectifs: resultatsObjectifs,
+    // v1.1 (Avenant E)
+    niveaux: niveaux,
+    infoNiveau: infoNiveau,
+    estNiveau: estNiveau,
+    estAncien: estAncien,
+    ouvreTravail: ouvreTravail,
+    travailPossible: travailPossible,
+    auVert: auVert,
+    comparables: comparables,
+    styleNiveau: styleNiveau
   };
 })();
