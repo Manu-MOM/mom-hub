@@ -2,28 +2,124 @@
   "_meta": {
     "type": "referentiel",
     "nom": "Critères d'évaluation joueurs",
-    "version": "1.1",
+    "version": "1.2",
     "date_creation": "2026-11-22",
-    "description": "EVAL-JOUEUR Avenant C (FAIT FOI §11, gelé le 22/11/2026) : 6 critères alignés sur les ressources du joueur FFR + technique au poste, sous-critères « à travailler », familles de postes, buteur, masquages par catégorie et seuil d'alerte. Contenu = document Criteres-EVAL-JOUEUR.docx v2 gelé par Manu.",
+    "description": "EVAL-JOUEUR Avenant C (FAIT FOI §11, gelé le 22/11/2026) : 6 critères alignés sur les ressources du joueur FFR + technique au poste, sous-critères « à travailler », familles de postes, buteur, masquages par catégorie et seuil d'alerte. Contenu = document Criteres-EVAL-JOUEUR.docx v2 gelé par Manu. Avenant E (FAIT FOI §13, gelé le 01/12/2026) : échelle à 5 niveaux (niveaux, couleurs, ancienne échelle V/O/R).",
     "regles": [
       "Les clés de critère (cle) sont les colonnes feu_<cle> en base (sql_286) : ne jamais les renommer.",
       "Les codes de sous-critères sont stockés en base (colonne sous_criteres) : ne jamais renommer un code utilisé ; on peut changer le libellé librement.",
       "Format des codes : minuscules, chiffres, tirets ou soulignés, 40 caractères au plus (contrôle en base).",
       "Une famille de postes sans correspondance (postes_codes) : le joueur choisit sa famille (D36).",
       "categories_masquees : codes de la table categories (M6, M8, M10, M12, M14, F15, M16, M19, F18, SR-M, SR-F, RLO, RLSP, SECTION).",
-      "Les codes des sous-critères de poste sont préfixés par leur famille (pil-, tal-, 2l-, fl-, n8-, dm-, ouv-, ail-, ctr-, ar-) : un code désigne un seul libellé, quelle que soit la famille ; « buteur » est commun à tous."
+      "Les codes des sous-critères de poste sont préfixés par leur famille (pil-, tal-, 2l-, fl-, n8-, dm-, ouv-, ail-, ctr-, ar-) : un code désigne un seul libellé, quelle que soit la famille ; « buteur » est commun à tous.",
+      "Niveaux (Avenant E) : les codes '1' à '5' et 'V','O','R' sont stockés en base (contrôles sql_289) : ne jamais les changer ; libellés et couleurs modifiables librement. '1' = meilleur niveau."
     ],
     "masquages_sources": "Règlements Rugby éducatif 2026-2027 (MAJ 17/06/26) présents dans le Hub : M10 jeu à 7 (pas de transformation, drop ni tir au but ; pas de mêlée ni de touche disputée), M12 jeu à X (pas d'aide au sauteur ; « +2 » liés sans poussée), M14 jeu à XV et à X. Choix de Manu du 22/11/2026 : pas de sous-critères « Technique au poste » ni « Buteur » en M6–M10 ; en M12, masquer « Lifter en touche » et « Me lier et pousser en mêlée ». Contester les mauls : non précisé par les fiches, non masqué.",
     "_changelog": [
       "1.0 (2026-11-22) - Création (EVAL-JOUEUR Avenant C, lot C2).",
-      "1.1 (2026-11-22) - Codes des sous-critères de poste préfixés par la famille (unicité globale, aucune donnée encore enregistrée). Sous-critères « Technique » remplacés (retour terrain du 22/11/2026, choix de Manu) : manipulation de balle, plaquages, duels, attitude sur les zones de blocage, jeu au pied."
+      "1.1 (2026-11-22) - Codes des sous-critères de poste préfixés par la famille (unicité globale, aucune donnée encore enregistrée). Sous-critères « Technique » remplacés (retour terrain du 22/11/2026, choix de Manu) : manipulation de balle, plaquages, duels, attitude sur les zones de blocage, jeu au pied.",
+      "1.2 (2026-12-01) - Avenant E (D51, D53, D55, D56) : section « niveaux » — 5 niveaux pour la note du match et pour les critères, couleurs, niveaux qui ouvrent d'office les points à travailler, ancienne échelle V/O/R (libellés et couleurs d'affichage)."
     ],
-    "date_maj": "2026-11-22"
+    "date_maj": "2026-12-01"
   },
   "seuil_alerte": 3,
   "messages_alerte": {
     "coach": "{n} points à travailler sur ce critère. Pour que le joueur s'y retrouve, mieux vaut en garder 1 ou 2 prioritaires.",
     "joueur": "Tu as coché {n} points. Choisis ceux qui comptent le plus pour toi, ce sera plus facile à travailler."
+  },
+  "niveaux": {
+    "_note": "Échelle à 5 niveaux (Avenant E). '1' = meilleur. fond/texte : couleurs de la pastille et du bouton choisi (texte lisible sur le fond).",
+    "match": [
+      {
+        "code": "1",
+        "libelle": "Match de référence"
+      },
+      {
+        "code": "2",
+        "libelle": "Très bon match"
+      },
+      {
+        "code": "3",
+        "libelle": "Dans le match"
+      },
+      {
+        "code": "4",
+        "libelle": "Match moyen"
+      },
+      {
+        "code": "5",
+        "libelle": "Match difficile"
+      }
+    ],
+    "critere": [
+      {
+        "code": "1",
+        "libelle": "Point fort"
+      },
+      {
+        "code": "2",
+        "libelle": "Solide"
+      },
+      {
+        "code": "3",
+        "libelle": "Correct"
+      },
+      {
+        "code": "4",
+        "libelle": "Fragile"
+      },
+      {
+        "code": "5",
+        "libelle": "À travailler"
+      }
+    ],
+    "couleurs": {
+      "1": {
+        "fond": "#1f5a32",
+        "texte": "#ffffff"
+      },
+      "2": {
+        "fond": "#2f7d3f",
+        "texte": "#ffffff"
+      },
+      "3": {
+        "fond": "#d4a93a",
+        "texte": "#0c3d24"
+      },
+      "4": {
+        "fond": "#a85a08",
+        "texte": "#ffffff"
+      },
+      "5": {
+        "fond": "#b8341f",
+        "texte": "#ffffff"
+      }
+    },
+    "ouvrent_points_a_travailler": [
+      "3",
+      "4",
+      "5"
+    ],
+    "ancienne_echelle": {
+      "V": {
+        "match": "Gros match",
+        "critere": "Acquis",
+        "fond": "#2d7a3e",
+        "texte": "#ffffff"
+      },
+      "O": {
+        "match": "Dans le match",
+        "critere": "En progrès",
+        "fond": "#b86e0a",
+        "texte": "#ffffff"
+      },
+      "R": {
+        "match": "Match difficile",
+        "critere": "À travailler",
+        "fond": "#c73e3e",
+        "texte": "#ffffff"
+      }
+    }
   },
   "resultats_objectifs": [
     {
