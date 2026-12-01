@@ -300,3 +300,45 @@ Idée de Manu (22/11/2026) : saisir le lien VEO une seule fois pour le match, su
 
 - Plusieurs vidéos par match (mi-temps séparées, angles) : un seul lien pour l'instant.
 - Lien VEO dans le récap après match ou les pages de suivi de match.
+
+## 13. Avenant E — ÉCHELLE À 5 NIVEAUX (GELÉ par Manu le 01/12/2026)
+
+Retour terrain du 01/12/2026 de **Jean** et **Vivien**, après la première évaluation sur le dernier match de Régionale (M16) : ils demandent 5 couleurs au lieu de 3, et de pouvoir cocher des points à travailler même sur un critère noté en vert. Libellés de la note du match proposés par Manu. Maquette validée par Jean et Vivien le 01/12/2026 (canevas « Maquette — Évals match à 5 niveaux » : saisie éval match cliquable + page échelle). Retour de recette ajouté par Manu : « Joueur suivant » laisse l'écran en bas de la fiche, on ne sait plus quel joueur on évalue. Avenant gelé par Manu le 01/12/2026 (« je gèle ») : recommandations D51–D58 retenues, dont l'option A de D54.
+
+### 13.1 Faits sondés (01/12/2026)
+
+- Porte : STATE pt 298 transmis par Manu le 01/12 (934 415 octets, md5 `0878c986…`) = taille du STATE Drive (`1hohNZXqlpAkWSwWZ0Fhwzt2Srrr1ZSng`, modifiedTime 2026-11-24T16:11:57Z). Ce document lu dans le dépôt : md5 `104f2f3e`.
+- **Deux échelles V/O/R distinctes** dans `eval-match.js` v1.7 : la note du match (`eval_match.feu` : « Gros match / Dans le match / Match difficile ») et les 6 critères (`feu_*` : « acquis / en progrès / à travailler »).
+- Contrôles en base : `eval_match_feu_check`, `eval_match_criteres_check`, `eval_match_mental_check`, `eval_bilan_feux_check`, `eval_bilan_mental_check`, `auto_eval_match_feux_check` (NOT NULL de fait sur 5 critères), `auto_eval_match_mental_check` limitent toutes les colonnes à `'V','O','R'`. `eval_match_publie_check` exige `feu` non nul pour publier (inchangé).
+- Volumes : `eval_match` 33 lignes (23 publiées, 10 brouillons ; 32 avec au moins un critère) ; `eval_bilan` 2 lignes publiées ; `auto_eval_match` 12 lignes.
+- Ouverture des points à travailler : `majBlocSous` / `htmlBlocSous` dans `eval-match.js` (feu `O` ou `R` seulement, cases décochées sinon).
+- « Joueur suivant » : `choisir()` relance `rendreMatch()` sans aucun défilement, d'où l'écran resté en bas.
+
+### 13.2 Décisions
+
+- **D51 — Échelle à 5 niveaux, 1 = meilleur.** Note du match : 1 Match de référence · 2 Très bon match · 3 Dans le match · 4 Match moyen · 5 Match difficile *(Manu)*. Critères : 1 Point fort · 2 Solide · 3 Correct · 4 Fragile · 5 À travailler *(maquette validée)*. Couleurs : vert foncé, vert, jaune, orange, rouge, qui se distinguent aussi en clarté.
+- **D52 — Partout.** Éval match du coach (note du match + 6 critères), bilans de période et auto-évaluation du joueur, pour garder la comparaison coach / joueur (D23, D42). [Recommandé]
+- **D53 — Points à travailler.** Ouverts d'office pour un critère en 3, 4 ou 5 ; en 1 ou 2, liste repliée derrière un lien « + Ajouter un point à travailler » (repliable). Même règle côté joueur. Remplace la règle « seulement sous un O ou un R » de D33 / D39 ; le message de priorisation (D34) est inchangé. *(Jean et Vivien ; modalité [Recommandé])*
+- **D54 — Stockage, option A.** Mêmes colonnes texte ; les contrôles acceptent `'1'` à `'5'` en plus de `'V','O','R'`. Aucune nouvelle colonne. [Recommandé, retenu par Manu]
+- **D55 — Historique conservé, reprise manuelle.** Aucune conversion automatique *(Manu)*. Une valeur V/O/R s'affiche avec sa pastille d'origine partout (saisie, récap, espace joueur) ; dans la saisie, aucun des 5 boutons n'est allumé et la mention « Ancienne échelle : V » s'affiche ; un clic sur un niveau puis Enregistrer la remplace. Jean et Vivien reprennent les évals à la main. Les auto-évaluations déjà envoyées restent en V/O/R (historique). Une sonde donnera le nombre de valeurs V/O/R restantes. Les nouvelles saisies se font en 1 à 5 seulement.
+- **D56 — Libellés et couleurs dans le référentiel** `data/criteres-eval.json` (niveaux du match, niveaux des critères, couleurs, libellés de l'ancienne échelle), modifiables à la main (même principe que D38). [Recommandé]
+- **D57 — Règle pour les statistiques futures.** Jamais de moyenne en chiffre : répartition par couleur, part des niveaux 1 et 2, tendance éventuelle affichée en libellé et en couleur ; Nationale et Régionale séparées. Seules les valeurs 1 à 5 sont comptées. [Recommandé]
+- **D58 — « Joueur suivant ».** Le passage au joueur suivant remonte en haut de la fiche du joueur ; un bandeau fixe en haut d'écran rappelle « En cours d'évaluation : N° · NOM Prénom · Joueur x / n ». *(Manu ; bandeau [Recommandé])*
+
+### 13.3 Modèle
+
+- Contrôles remplacés (même nom) sur `eval_match`, `eval_bilan`, `auto_eval_match` : chaque colonne de niveau ∈ `{'1','2','3','4','5','V','O','R'}` (ou nulle là où elle l'était déjà).
+- RPC d'enregistrement (`enregistrer_eval_match`, `enregistrer_eval_bilan`, `envoyer_auto_eval`) et helpers (`_ej_norm_sous_criteres` et suivants) : relus en E1 ; toute validation des valeurs V/O/R, et la règle « sous-critères seulement si O ou R », alignées sur D53 / D54, **à signature identique** (pas de DROP + CREATE si la signature ne change pas, jamais d'overload).
+- Aucune donnée modifiée en base.
+
+### 13.4 Lots
+
+- **E1 — SQL `sql_289`** : contrôles + RPC / helpers ; dry-run `BEGIN … ROLLBACK` avec tests fail-loud, puis COMMIT sur « feu vert COMMIT » de Manu, vérifié par SELECT séparé.
+- **E2 — Référentiel** `data/criteres-eval.json` v1.2 (+ `js/criteres-eval.js` si l'accès aux niveaux l'exige).
+- **E3 — Front staff** : `eval-match.js` (5 niveaux, D53, D55, D58), `evaluation-joueur.js` (bilans), `recap-evals-match.js` (pastilles 1–5 et anciennes), pages HTML associées (couleurs).
+- **E4 — Front joueur** : `espace-joueur.js` (auto-évaluation 5 niveaux, D53, affichage des deux échelles, comparaison et frise).
+
+### 13.5 Hors périmètre
+
+- Conversion automatique de l'historique (D55).
+- Module de statistiques sur les évaluations (D57 en fixe seulement la règle).
