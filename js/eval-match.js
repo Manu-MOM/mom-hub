@@ -1,6 +1,18 @@
 /* =====================================================================
  * eval-match.js — Saisie des évals match (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.8 — 1er décembre 2026 — EVAL-JOUEUR Avenant E, lot E3
+ *   FAIT FOI §13 (D51–D58), sql_289, js/criteres-eval.js v1.1,
+ *   data/criteres-eval.json v1.2.
+ *   v1.8 : (D51) note du match et 6 critères sur 5 niveaux ('1' = meilleur),
+ *          libellés et couleurs du référentiel (D56) ; (D53) points à
+ *          travailler ouverts d'office en 3, 4, 5 ; en 1 ou 2, lien
+ *          « + Ajouter un point à travailler » (repliable) ; (D55) une
+ *          valeur V/O/R déjà enregistrée s'affiche « Ancienne échelle »
+ *          sans bouton allumé et est conservée tant qu'aucun niveau n'est
+ *          choisi ; écart coach / joueur seulement sur la même échelle ;
+ *          (D58) « Joueur suivant » (et le choix dans la feuille) ramène
+ *          en haut de la fiche ; bandeau fixe « En cours d'évaluation ».
  * Version : v1.7 — 22 novembre 2026 — EVAL-JOUEUR Avenant D, lot D2
  *   FAIT FOI §12 (D46–D50), sql_287, supabase-client v2.03.
  *   v1.7 : (D46) fenêtre « Vidéo du match » en tête de la feuille : un lien
@@ -87,17 +99,30 @@
   // (js/criteres-eval.js), renseignés au démarrage.
   var CRITERES = [];
   var CE = window.CriteresEval || null;
-  var FEUX_CRITERE = [
-    { v: 'V', titre: 'Vert — acquis' },
-    { v: 'O', titre: 'Orange — en progrès' },
-    { v: 'R', titre: 'Rouge — à travailler' }
-  ];
-
-  var FEUX_MATCH = [
-    { v: 'V', libelle: 'V · Gros match' },
-    { v: 'O', libelle: 'O · Dans le match' },
-    { v: 'R', libelle: 'R · Match difficile' }
-  ];
+  // v1.8 (Avenant E, D51/D56) : niveaux 1 à 5 lus dans le référentiel
+  // (CE.niveaux) ; l'ancienne échelle V/O/R reste lisible (D55).
+  function niveauxDe(type) { return CE ? CE.niveaux(type) : []; }
+  function styleNiv(v, type) { return CE ? CE.styleNiveau(v, type) : ''; }
+  function estAncien(v) { return v === 'V' || v === 'O' || v === 'R'; }
+  // Bouton d'un niveau : classe ev-niv (couleurs par variables CSS).
+  function htmlBoutonNiveau(n, type, actif, attrs, texte) {
+    return '<button type="button" class="ev-feu ev-niv" style="' + esc(styleNiv(n.code, type)) + '"'
+      + ' title="' + esc(n.code + ' · ' + n.libelle) + '" aria-pressed="' + (actif ? 'true' : 'false') + '"'
+      + attrs + ' data-feu="' + esc(n.code) + '">' + esc(texte) + '</button>';
+  }
+  // D55 : mention de l'ancienne valeur (gardée tant qu'aucun niveau n'est choisi).
+  function htmlAncien(v, type, cible) {
+    if (!estAncien(v)) return '';
+    var i = CE ? CE.infoNiveau(v, type) : null;
+    return '<span class="em-ancien" data-ancien="' + esc(cible) + '" data-v="' + esc(v) + '">Ancienne échelle : '
+      + '<span class="ev-pastille ev-pastille-niv" style="' + esc(styleNiv(v, type)) + '">' + esc(v) + '</span>'
+      + (i ? ' ' + esc(i.libelle) : '') + '</span>';
+  }
+  function pastilleNiv(v, type) {
+    var i = CE ? CE.infoNiveau(v, type) : null;
+    return '<span class="ev-pastille ev-pastille-niv" style="' + esc(styleNiv(v, type)) + '"'
+      + (i ? ' title="' + esc(v + ' · ' + i.libelle) + '"' : '') + '>' + esc(v) + '</span>';
+  }
 
   // v1.3 : page publique de l'espace joueur (jeton dans ?t=), comme evaluation-joueur.js.
   var PAGE_ESPACE = 'espace-joueur.html';
@@ -283,10 +308,20 @@
     $('ev-page').innerHTML = tete + '<div id="em-msg" aria-live="polite"></div>'
       + (typeof SupabaseHub.definirVideoMatch === 'function'
         ? '<section class="ev-bloc em-video" id="em-video">' + rendreVideo() + '</section>' : '')
-      + '<div class="em-grille">' + feuille + '<section class="em-saisie" id="em-saisie">' + rendreSaisie() + '</section></div>';
+      + '<div class="em-grille">' + feuille + '<section class="em-saisie" id="em-saisie">' + rendreBandeau() + rendreSaisie() + '</section></div>';
     afficherReperes();
     afficherBlessures();
     afficherLien();
+  }
+
+  // v1.8 (D58) : bandeau fixe du joueur en cours d'évaluation.
+  function rendreBandeau() {
+    var j = joueurChoisi();
+    if (!j) return '';
+    var rang = etat.joueurs.indexOf(j) + 1;
+    return '<div class="em-bandeau" role="status"><span class="em-bandeau-titre">En cours d’évaluation</span>'
+      + '<strong>' + esc((j.numero != null ? 'N° ' + j.numero + ' · ' : '') + (j.nom || '') + ' ' + (j.prenom || '')) + '</strong>'
+      + '<span class="em-bandeau-rang">Joueur ' + rang + ' / ' + etat.joueurs.length + '</span></div>';
   }
 
   // ------------------------------------------------------------------
@@ -543,12 +578,21 @@
     return '<label class="em-sc-famille">Famille de postes '
       + '<select data-famille="1"><option value="">Choisir…</option>' + options + '</select></label>';
   }
+  // v1.8 (D53) : ouvert d'office en 3, 4, 5 (et O, R) ; en 1 ou 2, ouvert
+  // s'il y a déjà des cases cochées, sinon lien « + Ajouter un point ».
   function htmlBlocSous(c, j, feu, coches) {
     var poste = c.cle === 'tech_poste';
     var sansPoste = poste && CE && CE.sansSousCriteresPoste(etat.categorieCode);
     if (sansPoste) return '';
-    return '<div class="em-sc" data-bloc-sc="' + c.cle + '"' + (feu === 'O' || feu === 'R' ? '' : ' hidden') + '>'
-      + '<div class="em-sc-titre">À travailler <span class="em-aide">Facultatif</span></div>'
+    var auto = CE ? CE.ouvreTravail(feu) : false;
+    var possible = CE ? CE.travailPossible(feu) : false;
+    var ouvert = auto || (possible && coches.length > 0);
+    return '<button type="button" class="em-sc-lien" data-ouvrir-sc="' + c.cle + '"' + (possible && !ouvert ? '' : ' hidden') + '>'
+      + '+ Ajouter un point à travailler</button>'
+      + '<div class="em-sc" data-bloc-sc="' + c.cle + '"' + (ouvert ? '' : ' hidden') + '>'
+      + '<div class="em-sc-tete"><span class="em-sc-titre" data-titre-sc="' + c.cle + '">' + (auto ? 'À travailler' : 'Un point à travailler quand même')
+      + ' <span class="em-aide">Facultatif</span></span>'
+      + '<button type="button" class="em-sc-replier" data-replier-sc="' + c.cle + '"' + (ouvert && !auto ? '' : ' hidden') + '>Replier</button></div>'
       + (poste ? htmlFamille(j) : '')
       + '<div data-liste-sc="' + c.cle + '">' + htmlCases(c.cle, j, coches) + '</div>'
       + '<div data-alerte-sc="' + c.cle + '">' + htmlAlerte(c.cle, coches.length) + '</div></div>';
@@ -563,15 +607,13 @@
     var feuxJoueur = auto && auto.feux ? auto.feux : null;
     var scJoueur = auto && auto.sous_criteres ? auto.sous_criteres : {};
     var lignes = CRITERES.map(function (c) {
-      var boutons = FEUX_CRITERE.map(function (f) {
-        return '<button type="button" class="ev-feu ev-feu-' + f.v + '" title="' + esc(f.titre) + '"'
-          + ' aria-pressed="' + (crit[c.cle] === f.v ? 'true' : 'false') + '"'
-          + ' data-critere="' + c.cle + '" data-feu="' + f.v + '">' + f.v + '</button>';
+      var boutons = niveauxDe('critere').map(function (n) {
+        return htmlBoutonNiveau(n, 'critere', crit[c.cle] === n.code, ' data-critere="' + c.cle + '"', n.code);
       }).join('');
       var fj = feuxJoueur ? feuxJoueur[c.cle] : null;
       var avis = fj
-        ? '<span class="em-avis">Le joueur : <span class="ev-pastille ev-pastille-' + esc(fj) + '">' + esc(fj) + '</span>'
-          + '<span class="em-ecart" data-ecart="' + c.cle + '"' + (crit[c.cle] && crit[c.cle] !== fj ? '' : ' hidden') + '>vous voyez ça différemment</span></span>'
+        ? '<span class="em-avis">Le joueur : ' + pastilleNiv(fj, 'critere')
+          + '<span class="em-ecart" data-ecart="' + c.cle + '"' + (ecartAvec(crit[c.cle], fj) ? '' : ' hidden') + '>vous voyez ça différemment</span></span>'
         : '';
       var veut = libSous(c.cle, scJoueur[c.cle]);
       var chips = veut.length
@@ -581,7 +623,7 @@
       return '<div class="em-critere-bloc"><div class="em-critere"><span class="em-critere-nom">' + esc(c.nom)
         + (c.ffr ? '<span class="em-ffr">' + esc(c.ffr) + '</span>' : '') + '</span>'
         + '<div class="ev-feux" role="group" aria-label="' + esc('Critère — ' + c.nom) + '">' + boutons + '</div>'
-        + avis + '</div>' + chips + htmlBlocSous(c, j, crit[c.cle], scCoach[c.cle] || []) + '</div>';
+        + '<span class="em-avis-zone">' + avis + htmlAncien(crit[c.cle], 'critere', c.cle) + '</span></div>' + chips + htmlBlocSous(c, j, crit[c.cle], scCoach[c.cle] || []) + '</div>';
     }).join('');
     var etatAuto;
     if (auto) {
@@ -605,26 +647,59 @@
       etatAuto = '<p class="ev-note" style="margin:.4rem 0 0">Le joueur n’a pas encore envoyé son auto-évaluation.'
         + (requise ? ' Ton éval publiée ne s’ouvrira pour lui qu’après.' : '') + '</p>';
     }
-    return '<div><div class="ev-champ" id="em-crit-label">Les ' + CRITERES.length + ' critères <span class="em-aide">Facultatif — re-clic pour effacer · O ou R ouvre les points à travailler</span></div>'
+    return '<div><div class="ev-champ" id="em-crit-label">Les ' + CRITERES.length + ' critères <span class="em-aide">Facultatif — 1 = meilleur niveau · re-clic pour effacer · de 3 à 5, les points à travailler s’ouvrent ; en 1 ou 2, ils restent possibles</span></div>'
       + '<div class="em-criteres" role="group" aria-labelledby="em-crit-label">' + lignes + '</div>' + etatAuto + '</div>';
   }
 
-  // v1.6 : ouvre / ferme le bloc « à travailler » d'un critère selon son feu.
-  function majBlocSous(cle) {
-    var actif = document.querySelector('#em-saisie .ev-feu[data-critere="' + cle + '"][aria-pressed="true"]');
-    var feu = actif ? actif.getAttribute('data-feu') : null;
+  // v1.8 (D55) : valeur retenue d'un critère (cle) ou de la note du match
+  // ('match') : niveau choisi, sinon l'ancienne valeur V/O/R encore affichée.
+  function valeurDe(cible) {
+    var sel = cible === 'match' ? '#em-feux-match .ev-feu[aria-pressed="true"]'
+      : '#em-saisie .ev-feu[data-critere="' + cible + '"][aria-pressed="true"]';
+    var actif = document.querySelector(sel);
+    if (actif) return actif.getAttribute('data-feu');
+    var anc = document.querySelector('#em-saisie [data-ancien="' + cible + '"]');
+    return anc && !anc.hidden ? anc.getAttribute('data-v') : null;
+  }
+  // Un clic sur un niveau remplace l'ancienne valeur (mention masquée).
+  function majAncien(cible, valeur) {
+    var anc = document.querySelector('#em-saisie [data-ancien="' + cible + '"]');
+    if (anc) anc.hidden = anc.getAttribute('data-v') !== valeur;
+  }
+  function ecartAvec(coach, joueur) {
+    return !!(CE && CE.comparables(coach, joueur) && coach !== joueur);
+  }
+  // v1.8 (D53) : ouvre / ferme le bloc « à travailler » d'un critère selon son niveau.
+  // force : true = ouvrir (lien), false = replier, undefined = selon l'état.
+  function majBlocSous(cle, force) {
+    var feu = valeurDe(cle);
     var bloc = document.querySelector('#em-saisie [data-bloc-sc="' + cle + '"]');
     if (bloc) {
-      var ouvert = feu === 'O' || feu === 'R';
+      var auto = CE ? CE.ouvreTravail(feu) : false;
+      var possible = CE ? CE.travailPossible(feu) : false;
+      if (force === false) {
+        Array.prototype.forEach.call(bloc.querySelectorAll('input[data-sc]'), function (x) { x.checked = false; });
+      }
+      var nb = bloc.querySelectorAll('input[data-sc]:checked').length;
+      // data-force : ouvert à la main en 1 ou 2 (lien), jusqu'à « Replier ».
+      if (force === true) bloc.setAttribute('data-force', '1');
+      if (force === false || !possible) bloc.removeAttribute('data-force');
+      var ouvert = auto || (possible && (nb > 0 || bloc.getAttribute('data-force') === '1'));
       bloc.hidden = !ouvert;
       if (!ouvert) {
         Array.prototype.forEach.call(bloc.querySelectorAll('input[data-sc]'), function (x) { x.checked = false; });
         majAlerte(cle);
       }
+      var lien = document.querySelector('#em-saisie [data-ouvrir-sc="' + cle + '"]');
+      if (lien) lien.hidden = !(possible && !ouvert);
+      var rep = bloc.querySelector('[data-replier-sc]');
+      if (rep) rep.hidden = !(ouvert && !auto);
+      var titre = bloc.querySelector('[data-titre-sc]');
+      if (titre) titre.firstChild.nodeValue = auto ? 'À travailler ' : 'Un point à travailler quand même ';
     }
     var ecart = document.querySelector('#em-saisie [data-ecart="' + cle + '"]');
     var j = joueurChoisi();
-    if (ecart && j && j.auto_eval && j.auto_eval.feux) ecart.hidden = !(feu && feu !== j.auto_eval.feux[cle]);
+    if (ecart && j && j.auto_eval && j.auto_eval.feux) ecart.hidden = !ecartAvec(feu, j.auto_eval.feux[cle]);
   }
   function majAlerte(cle) {
     var z = document.querySelector('#em-saisie [data-alerte-sc="' + cle + '"]');
@@ -780,9 +855,8 @@
     var badge = !j.eval ? '<span class="ev-badge ev-badge-vide">Pas encore évalué</span>'
       : (e.statut === 'publie' ? '<span class="ev-badge ev-badge-publie">Publiée</span>'
         : '<span class="ev-badge ev-badge-brouillon">Brouillon · invisible pour le joueur</span>');
-    var feux = FEUX_MATCH.map(function (f) {
-      return '<button type="button" class="ev-feu ev-feu-' + f.v + '" data-feu="' + f.v + '" aria-pressed="'
-        + (e.feu === f.v ? 'true' : 'false') + '">' + esc(f.libelle) + '</button>';
+    var feux = niveauxDe('match').map(function (n) {
+      return htmlBoutonNiveau(n, 'match', e.feu === n.code, '', n.code + ' · ' + n.libelle);
     }).join('');
     var actions;
     if (j.eval && e.statut === 'publie') {
@@ -812,8 +886,9 @@
       + '<div class="ev-bloc-corps" style="display:flex;flex-direction:column;gap:1rem">'
       + lignePoste
       + rendreSignalement(j)
-      + '<div><div class="ev-champ" id="em-feu-label">Feu du match</div>'
-      + '<div class="em-feux-match" id="em-feux-match" role="group" aria-labelledby="em-feu-label">' + feux + '</div></div>'
+      + '<div><div class="ev-champ" id="em-feu-label">Le match du joueur <span class="em-aide">Obligatoire pour publier — 1 = match de référence</span></div>'
+      + '<div class="em-feux-match" id="em-feux-match" role="group" aria-labelledby="em-feu-label">' + feux + '</div>'
+      + htmlAncien(e.feu, 'match', 'match') + '</div>'
       + '<div class="em-deux">'
       + '<label class="ev-champ em-pf">Ton point fort du match <span class="em-aide">Obligatoire pour publier — toujours au moins un positif</span>'
       + '<textarea id="em-point-fort" rows="3">' + esc(e.point_fort || '') + '</textarea></label>'
@@ -836,14 +911,14 @@
   }
 
   function lireSaisie() {
-    var actif = document.querySelector('#em-feux-match .ev-feu[aria-pressed="true"]');
     var criteres = {};
     var sous = {};
     CRITERES.forEach(function (c) {
-      var a = document.querySelector('#em-saisie .ev-feu[data-critere="' + c.cle + '"][aria-pressed="true"]');
-      criteres[c.cle] = a ? a.getAttribute('data-feu') : null;
-      // v1.6 (D33) : points à travailler, seulement sous un O ou un R.
-      if (criteres[c.cle] === 'O' || criteres[c.cle] === 'R') {
+      // v1.8 (D55) : niveau choisi, sinon ancienne valeur conservée.
+      criteres[c.cle] = valeurDe(c.cle);
+      // v1.8 (D53) : points à travailler sous tout critère noté (1..5, O, R), bloc ouvert.
+      var bloc = document.querySelector('#em-saisie [data-bloc-sc="' + c.cle + '"]');
+      if (CE && CE.travailPossible(criteres[c.cle]) && bloc && !bloc.hidden) {
         var codes = Array.prototype.map.call(document.querySelectorAll('#em-saisie input[data-sc="' + c.cle + '"]:checked'),
           function (x) { return x.value; });
         if (codes.length) sous[c.cle] = codes;
@@ -852,7 +927,7 @@
     return {
       personne_id: etat.choisi,
       evenement_id: etat.evenementId,
-      feu: actif ? actif.getAttribute('data-feu') : null,
+      feu: valeurDe('match'),
       point_fort: $('em-point-fort').value.trim(),
       axe_travail: $('em-axe').value.trim(),
       mot_coach: $('em-mot').value.trim(),
@@ -868,11 +943,22 @@
     if (j) j.eval = nouvelle;
   }
 
-  function choisir(personneId) {
+  function choisir(personneId, toujours) {
     etat.choisi = personneId;
     etat.modifie = false;
     etat.formBlessure = false;
     rendreMatch();
+    montrerFiche(toujours);
+  }
+
+  // v1.8 (D58) : ramène le haut de la fiche à l'écran — toujours après
+  // « Joueur suivant » (on restait en bas de la fiche), et après un choix
+  // dans la feuille si le haut de la fiche n'est pas visible (téléphone).
+  function montrerFiche(toujours) {
+    var z = $('em-saisie');
+    if (!z || typeof z.scrollIntoView !== 'function') return;
+    var haut = z.getBoundingClientRect().top;
+    if (toujours || haut < 0 || haut > window.innerHeight * 0.6) z.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function enregistrer() {
@@ -893,7 +979,7 @@
         if (await enregistrer()) { rendreMatch(); message('Enregistré.', true); }
       } else if (action === 'publier') {
         var s = lireSaisie();
-        if (!s.feu || !s.point_fort) { message('Le feu et le point fort sont obligatoires pour publier.'); return; }
+        if (!s.feu || !s.point_fort) { message('La note du match et le point fort sont obligatoires pour publier.'); return; }
         if (etat.modifie || !j.eval) { if (!(await enregistrer())) return; }
         var rp = await SupabaseHub.statutEvalMatch(j.eval.id, 'publier');
         if (!rp.ok) { message(rp.error); return; }
@@ -922,7 +1008,7 @@
         if (etat.modifie) { if (!(await enregistrer())) return; }
         var i = etat.joueurs.indexOf(j);
         var suivant = etat.joueurs[(i + 1) % etat.joueurs.length];
-        choisir(suivant.personne_id);
+        choisir(suivant.personne_id, true); // v1.8 (D58) : retour en haut de la fiche
       }
     } finally {
       if (document.body.contains(bouton)) bouton.disabled = false;
@@ -932,7 +1018,7 @@
   async function publierTous(bouton) {
     message('');
     if (etat.modifie) { message('Enregistre d’abord la saisie en cours.'); return; }
-    if (!window.confirm('Publier tous les brouillons complets (feu + point fort) de ce match ?')) return;
+    if (!window.confirm('Publier tous les brouillons complets (note du match + point fort) de ce match ?')) return;
     bouton.disabled = true;
     var r = await SupabaseHub.publierBrouillonsMatch(etat.evenementId);
     if (!r.ok) { bouton.disabled = false; message(r.error); return; }
@@ -980,10 +1066,18 @@
         var actif = b.getAttribute('aria-pressed') === 'true';
         Array.prototype.forEach.call(b.parentNode.querySelectorAll('.ev-feu'), function (x) { x.setAttribute('aria-pressed', 'false'); });
         if (!actif) b.setAttribute('aria-pressed', 'true');
+        // v1.8 (D55) : choisir (ou effacer) un niveau remplace l'ancienne valeur.
+        var cibleNiv = b.getAttribute('data-critere') || 'match';
+        majAncien(cibleNiv, actif ? '' : b.getAttribute('data-feu'));
         if (b.getAttribute('data-critere')) majBlocSous(b.getAttribute('data-critere'));
         marquerModifie();
         return;
       }
+      // v1.8 (D53) : points à travailler en 1 ou 2 (ouvrir / replier).
+      var osc = b.getAttribute('data-ouvrir-sc');
+      if (osc) { majBlocSous(osc, true); return; }
+      var rsc = b.getAttribute('data-replier-sc');
+      if (rsc) { majBlocSous(rsc, false); marquerModifie(); return; }
       var action = b.getAttribute('data-action');
       if (action) { agir(action, b); return; }
       if (b.id === 'em-publier-tous') { publierTous(b); return; }
@@ -1026,15 +1120,17 @@
     Array.prototype.forEach.call(document.querySelectorAll('#em-feux-match .ev-feu'), function (x) {
       x.setAttribute('aria-pressed', x.getAttribute('data-feu') === s.feu ? 'true' : 'false');
     });
+    majAncien('match', s.feu || '');
     CRITERES.forEach(function (c) {
       Array.prototype.forEach.call(document.querySelectorAll('#em-saisie .ev-feu[data-critere="' + c.cle + '"]'), function (x) {
         x.setAttribute('aria-pressed', x.getAttribute('data-feu') === s.criteres[c.cle] ? 'true' : 'false');
       });
-      majBlocSous(c.cle);
+      majAncien(c.cle, s.criteres[c.cle] || '');
       var codes = (s.sous_criteres || {})[c.cle] || [];
       Array.prototype.forEach.call(document.querySelectorAll('#em-saisie input[data-sc="' + c.cle + '"]'), function (x) {
         x.checked = codes.indexOf(x.value) >= 0;
       });
+      majBlocSous(c.cle, codes.length > 0 ? true : undefined);
       majAlerte(c.cle);
     });
     marquerModifie();
