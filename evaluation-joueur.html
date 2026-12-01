@@ -16,7 +16,13 @@
        famille de postes (.ev-ffr, .ev-critere-bloc, .ev-sc*) ;
        Correctif C3 (recette du 22/11/2026) : .ev-sc[hidden] masqué
        (le display: flex l'emportait sur l'attribut hidden).
-       + js/criteres-eval.js. Logique : js/evaluation-joueur.js v1.5. -->
+       + js/criteres-eval.js. Logique : js/evaluation-joueur.js v1.5.
+       Avenant E, lot E3 (01/12/2026, FAIT FOI §13 D51–D58, sql_289) :
+       niveaux 1 à 5 (.ev-niv, .ev-pastille-niv : couleurs par variables
+       --niv / --niv-txt venues du référentiel), ancienne échelle
+       (.ev-ancien, .ev-feux-zone), lien et repli des points à travailler
+       en 1 ou 2 (.ev-sc-lien, .ev-sc-tete, .ev-sc-replier). Logique :
+       js/evaluation-joueur.js v1.6. Ajout pur : aucune règle modifiée. -->
   <style>
     :root {
       --ev-feu-v: #2d7a3e; --ev-feu-o: #b86e0a; --ev-feu-r: #c73e3e;
@@ -110,6 +116,20 @@
     .ev-sc-famille { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .82rem; font-weight: 600; }
     .ev-sc-famille select { font: inherit; font-size: .88rem; min-height: 40px; padding: .3rem .5rem; border: 1px solid var(--ev-bord); border-radius: 8px; }
     .ev-sc-alerte { background: #eaf1fa; color: #1f4a82; border-radius: 8px; padding: .45rem .65rem; font-size: .85rem; }
+    /* --- Avenant E (E3) --- */
+    .ev-niv { border-color: var(--niv, var(--ev-bord)); color: var(--ink, #0c3d24); }
+    .ev-niv[aria-pressed="true"] { background: var(--niv); color: var(--niv-txt, #fff); }
+    .ev-pastille-niv { background: var(--niv, #fff); color: var(--niv-txt, #fff); }
+    .ev-feux-zone { display: flex; flex-direction: column; gap: .3rem; }
+    .ev-ancien { display: inline-flex; align-items: center; gap: .35rem; font-size: .78rem; color: var(--ink-soft, #2a4836); }
+    .ev-ancien .ev-pastille { width: 22px; height: 22px; font-size: .7rem; }
+    .ev-ancien[hidden], .ev-sc-lien[hidden], .ev-sc-replier[hidden] { display: none; }
+    .ev-sc-lien { align-self: flex-start; font: inherit; font-size: .84rem; font-weight: 600; color: var(--vert-prairie, #2d7a3e);
+      background: none; border: 1px dashed var(--vert-pelouse, #5fa56b); border-radius: 8px; padding: .3rem .8rem; min-height: 40px; cursor: pointer; }
+    .ev-sc-lien:hover:not([disabled]) { background: #f1f7f2; }
+    .ev-sc-tete { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+    .ev-sc-replier { font: inherit; font-size: .8rem; color: var(--ink-mute, #6b7a6f); background: none; border: 0; cursor: pointer;
+      min-height: 36px; padding: 0 .4rem; text-decoration: underline; }
     @media (max-width: 720px) {
       .ev-critere { grid-template-columns: 1fr; gap: .45rem; }
       .ev-sc-cases { grid-template-columns: 1fr; }
