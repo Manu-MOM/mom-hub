@@ -31,7 +31,15 @@
        fenêtre « Vidéo du match » en tête de la feuille (.em-video*), lien
        VEO saisi une fois pour tout le match ; le champ lien de l'éval
        individuelle disparaît, les moments restent. Logique :
-       js/eval-match.js v1.7, supabase-client v2.03. -->
+       js/eval-match.js v1.7, supabase-client v2.03.
+       Avenant E, lot E3 (01/12/2026, FAIT FOI §13 D51–D58, sql_289) :
+       niveaux 1 à 5 (.ev-niv, .ev-pastille-niv : couleurs par variables
+       --niv / --niv-txt venues du référentiel), ancienne échelle
+       (.em-ancien), lien et repli des points à travailler en 1 ou 2
+       (.em-sc-lien, .em-sc-tete, .em-sc-replier), bandeau du joueur en
+       cours (.em-bandeau, sticky, hors .ev-bloc qui coupe le sticky).
+       Logique : js/eval-match.js v1.8. Ajout pur : aucune règle modifiée.
+       -->
   <style>
     :root {
       --ev-feu-v: #2d7a3e; --ev-feu-o: #b86e0a; --ev-feu-r: #c73e3e;
@@ -184,6 +192,27 @@
     .em-video-ligne input { flex: 1 1 320px; min-width: 0; min-height: 44px; font: inherit; font-size: .92rem;
       padding: .55rem .7rem; border: 1px solid var(--ev-bord); border-radius: 8px; background: #fff; color: var(--ink, #0c3d24); }
     #em-veo input[disabled] { background: #f1f1ef; cursor: not-allowed; }
+    /* --- Avenant E (E3) --- */
+    .ev-niv { border-color: var(--niv, var(--ev-bord)); color: var(--ink, #0c3d24); }
+    .ev-niv[aria-pressed="true"] { background: var(--niv); color: var(--niv-txt, #fff); }
+    .ev-pastille-niv { background: var(--niv, #fff); color: var(--niv-txt, #fff); }
+    .em-avis-zone { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; }
+    .em-ancien { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--ink-soft, #2a4836); }
+    .em-ancien .ev-pastille { width: 22px; height: 22px; font-size: .7rem; }
+    .em-ancien[hidden], .em-sc-lien[hidden], .em-sc-replier[hidden] { display: none; }
+    .em-sc-lien { align-self: flex-start; font: inherit; font-size: .84rem; font-weight: 600; color: var(--vert-prairie, #2d7a3e);
+      background: none; border: 1px dashed var(--vert-pelouse, #5fa56b); border-radius: 8px; padding: .3rem .8rem; min-height: 40px; cursor: pointer; }
+    .em-sc-lien:hover { background: #f1f7f2; }
+    .em-sc-tete { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+    .em-sc-replier { font: inherit; font-size: .8rem; color: var(--ink-mute, #6b7a6f); background: none; border: 0; cursor: pointer;
+      min-height: 36px; padding: 0 .4rem; text-decoration: underline; }
+    .em-bandeau { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center;
+      background: var(--vert-bouteille, #0c3d24); color: #f8f5ec; border-radius: 10px; padding: .55rem .9rem; margin-bottom: .8rem;
+      box-shadow: 0 2px 8px rgba(12, 61, 36, .25); }
+    .em-bandeau-titre { font-family: 'Oswald', sans-serif; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--gold, #d4a93a); }
+    .em-bandeau strong { font-family: 'Oswald', sans-serif; font-size: 1.05rem; font-weight: 600; }
+    .em-bandeau-rang { font-size: .82rem; opacity: .85; }
+    #em-saisie { scroll-margin-top: .5rem; }
     @media (max-width: 720px) {
       .em-sc-cases { grid-template-columns: 1fr; }
       .em-critere { grid-template-columns: 1fr; gap: .35rem; }
@@ -194,6 +223,7 @@
     }
     @media print {
       .topbar, .hub-nav, footer, .ev-actions, .ev-retour, .ev-btn, #ev-bloc-lien { display: none !important; }
+      .em-bandeau { display: none !important; }
       .ev-bloc { break-inside: avoid; }
     }
   </style>
