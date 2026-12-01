@@ -1,6 +1,16 @@
 /* =====================================================================
  * espace-joueur.js — Espace joueur & famille (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v2.6 — 1er décembre 2026 — EVAL-JOUEUR Avenant E, lot E4
+ *   FAIT FOI §13 (D51–D58), sql_289, js/criteres-eval.js v1.1,
+ *   data/criteres-eval.json v1.2.
+ *   v2.6 : auto-évaluation sur 5 niveaux ('1' = meilleur, D51/D52), libellés
+ *          et couleurs du référentiel (D56) ; « Ce que je veux travailler »
+ *          ouvert d'office en 3, 4, 5, possible en 1 ou 2 par le lien
+ *          « + Ajouter un point à travailler » (D53) ; affichage des
+ *          évals, bilans, comparaison, frise et progression sur les deux
+ *          échelles (V/O/R conservées, D55) ; comparaison coach / joueur
+ *          seulement sur la même échelle ; « critères au vert » = 1, 2 ou V.
  * Version : v2.5 — 22 novembre 2026 — EVAL-JOUEUR Avenant D, lot D3
  *   FAIT FOI §12 (D46–D50), sql_287. Vidéo VEO du match, saisie une fois
  *   par le staff, visible de toute la feuille (même sans éval publiée).
@@ -176,11 +186,14 @@
   ];
   var MAX_OBJECTIF = 120;  // D40
   var NB_OBJECTIFS = 3;    // D40
-  var FEU_BILAN = { V: 'Acquis', O: 'En progrès', R: 'À travailler' };
-  var FEU_MATCH = { V: 'Gros match', O: 'Dans le match', R: 'Match difficile' };
-  // Avenant A : lecture d'un critère sur UN match (auto-évaluation et critères du coach).
+  // v2.6 (Avenant E, D51/D55/D56) : niveaux 1 à 5 et ancienne échelle V/O/R,
+  // libellés et couleurs lus dans le référentiel (js/criteres-eval.js).
+  function infoNiv(v, type) { return CE ? CE.infoNiveau(v, type) : null; }
+  function libNiv(v, type) { var i = infoNiv(v, type); return i ? i.libelle : ''; }
+  function styleFond(v, type) { var i = infoNiv(v, type); return i ? 'background:' + i.fond + ';color:' + i.texte : ''; }
+  // Avenant A : lecture d'un critère sur UN match, ancienne échelle (libellés inchangés).
   var FEU_CRITERE_MATCH = { V: 'Bien', O: 'Moyen', R: 'Difficile' };
-  var COULEUR = { V: '#2d7a3e', O: '#b86e0a', R: '#c73e3e' };
+  function libCritereMatch(v) { return FEU_CRITERE_MATCH[v] || libNiv(v, 'critere'); }
 
   var etat = { token: null, donnees: null, client: null,
     lien: null,                  // v2.0 : jeton du LIEN (etat.token = jeton de SESSION)
@@ -238,9 +251,9 @@
     var score = (x.score_mom != null && x.score_adverse != null) ? x.score_mom + ' – ' + x.score_adverse : '';
     return [dateCourte(x.date), score].filter(Boolean).join(' · ');
   }
-  function pastille(feu) {
-    return feu
-      ? '<span class="ej-pastille" style="background:' + COULEUR[feu] + '" aria-label="' + esc(FEU_BILAN[feu]) + '">' + esc(feu) + '</span>'
+  function pastille(feu, type) {
+    return feu && infoNiv(feu, type || 'critere')
+      ? '<span class="ej-pastille" style="' + esc(styleFond(feu, type || 'critere')) + '" aria-label="' + esc(feu + ' · ' + libNiv(feu, type || 'critere')) + '">' + esc(feu) + '</span>'
       : '<span class="ej-pastille ej-pastille-vide" aria-hidden="true">·</span>';
   }
 
@@ -309,7 +322,7 @@
     var lignes = CRITERES.map(function (c) {
       var lc = libs(c.cle, sc[c.cle]);
       return '<div class="ej-critere">' + pastille(coach[c.cle])
-        + '<div class="ej-critere-texte"><strong>' + esc(c.nom) + (coach[c.cle] ? ' · ' + esc(FEU_CRITERE_MATCH[coach[c.cle]]) : '') + '</strong>'
+        + '<div class="ej-critere-texte"><strong>' + esc(c.nom) + (coach[c.cle] ? ' · ' + esc(libCritereMatch(coach[c.cle])) : '') + '</strong>'
         + (lc.length ? '<span class="ej-meta">À travailler : ' + esc(lc.join(' · ')) + '</span>' : '') + '</div></div>';
     }).join('');
     var peut = aAutoEvaluer(m.evenement_id);
@@ -328,7 +341,7 @@
     var ecarts = 0;
     var lignes = CRITERES.map(function (c) {
       var moi = a.feux[c.cle], lui = coach[c.cle];
-      var diff = coachNote && moi && lui && moi !== lui;
+      var diff = !!(coachNote && CE && CE.comparables(moi, lui) && moi !== lui); // v2.6 : même échelle seulement
       if (diff) ecarts++;
       return '<div class="ej-compare-ligne"><span class="ej-grille-nom">' + esc(c.nom) + '</span>'
         + pastille(moi) + (coachNote ? pastille(lui) : '<span></span>')
@@ -367,8 +380,8 @@
     if (m.verrouille) return contenuVerrouille(m);
     var x = m.match || {};
     var h = '<div class="ej-feu-ligne">'
-      + (m.feu ? '<span class="ej-feu ej-feu-' + esc(m.feu) + '">' + esc(m.feu) + '</span>' : '')
-      + '<div><div class="ej-feu-libelle">' + esc(FEU_MATCH[m.feu] || '') + '</div>'
+      + (m.feu && infoNiv(m.feu, 'match') ? '<span class="ej-feu" style="' + esc(styleFond(m.feu, 'match')) + '">' + esc(m.feu) + '</span>' : '')
+      + '<div><div class="ej-feu-libelle">' + esc(libNiv(m.feu, 'match')) + '</div>'
       + '<div class="ej-meta">' + esc(titreMatch(x)) + (metaMatch(x) ? ' · ' + esc(metaMatch(x)) : '') + ' ' + tagNiveau(x.niveau) + '</div></div></div>';
     if (m.point_fort) {
       h += '<div class="ej-encart ej-pf"><span class="ej-encart-titre">Ton point fort</span><p>' + esc(m.point_fort) + '</p></div>';
@@ -411,7 +424,7 @@
       if (!feu && !obs) return '';
       var travail = libs(c.cle, b.sous_criteres ? b.sous_criteres[c.cle] : null);
       return '<div class="ej-critere">' + pastille(feu)
-        + '<div class="ej-critere-texte"><strong>' + esc(c.nom) + (feu ? ' · ' + esc(FEU_BILAN[feu]) : '') + '</strong>'
+        + '<div class="ej-critere-texte"><strong>' + esc(c.nom) + (feu && libNiv(feu, 'critere') ? ' · ' + esc(libNiv(feu, 'critere')) : '') + '</strong>'
         + (obs ? esc(obs) : '')
         + (travail.length ? '<span class="ej-meta">À travailler : ' + esc(travail.join(' · ')) + '</span>' : '') + '</div></div>';
     }).join('');
@@ -428,7 +441,7 @@
   function saisieDe(evt) {
     if (!etat.saisies[evt]) {
       var x = (etat.donnees.a_auto_evaluer || []).filter(function (y) { return y.evenement_id === evt; })[0] || {};
-      etat.saisies[evt] = { feux: {}, gene: null, detail: '', mot: '',
+      etat.saisies[evt] = { feux: {}, gene: null, detail: '', mot: '', forces: {}, // v2.6 : forces = « à travailler » ouvert à la main en 1 ou 2
         // v2.3 : points à travailler, poste (pré-rempli pour un titulaire, D36), objectifs, bilan.
         sc: {}, poste: CE ? CE.familleDuPoste(x.poste_compo) : null, posteCompo: !!(CE && CE.familleDuPoste(x.poste_compo)),
         objectifs: ['', '', ''], bilan: {} };
@@ -458,8 +471,16 @@
           + (coches.indexOf(x.code) >= 0 ? ' checked' : '') + '><span>' + esc(x.libelle) + '</span></label>';
       }).join('')
       : '<p class="ej-meta" style="margin:0">Choisis d’abord ton poste plus haut.</p>';
-    return '<div class="ej-sc" data-bloc-travail="' + c.cle + '"' + (feu === 'O' || feu === 'R' ? '' : ' hidden') + '>'
-      + '<span class="ej-sc-titre">Ce que je veux travailler <span class="ej-meta">(facultatif)</span></span>' + corps
+    // v2.6 (D53) : ouvert d'office en 3, 4, 5 ; en 1 ou 2, par le lien (ou s'il y a des cases cochées).
+    var auto = CE ? CE.ouvreTravail(feu) : false;
+    var possible = CE ? CE.travailPossible(feu) : false;
+    var ouvert = auto || (possible && (coches.length > 0 || !!(s.forces && s.forces[c.cle])));
+    return '<button type="button" class="ej-sc-lien" data-auto="' + esc(evt) + '" data-travail-ouvrir="' + c.cle + '"'
+      + (possible && !ouvert ? '' : ' hidden') + '>+ Ajouter un point à travailler</button>'
+      + '<div class="ej-sc" data-bloc-travail="' + c.cle + '"' + (ouvert ? '' : ' hidden') + '>'
+      + '<span class="ej-sc-tete"><span class="ej-sc-titre">Ce que je veux travailler <span class="ej-meta">(facultatif)</span></span>'
+      + '<button type="button" class="ej-sc-replier" data-auto="' + esc(evt) + '" data-travail-replier="' + c.cle + '"'
+      + (ouvert && !auto ? '' : ' hidden') + '>Replier</button></span>' + corps
       + '<div data-alerte-travail="' + c.cle + '">' + alerteTravail(coches.length) + '</div></div>';
   }
   function alerteTravail(n) {
@@ -499,10 +520,11 @@
           : 'Remplaçant ou poste changé ? Indique où tu as joué.') + '</span></div>';
     }
     var criteres = CRITERES.map(function (c) {
-      var boutons = ['V', 'O', 'R'].map(function (f) {
-        return '<button type="button" class="ej-choix ej-choix-' + f + '" aria-pressed="' + (s.feux[c.cle] === f ? 'true' : 'false') + '"'
-          + ' data-auto="' + esc(evt) + '" data-critere="' + c.cle + '" data-feu="' + f + '">'
-          + f + '<small>' + esc(FEU_CRITERE_MATCH[f]) + '</small></button>';
+      var boutons = (CE ? CE.niveaux('critere') : []).map(function (n) {
+        return '<button type="button" class="ej-choix ej-niv" style="' + esc('--niv:' + n.fond + ';--niv-txt:' + n.texte) + '"'
+          + ' aria-pressed="' + (s.feux[c.cle] === n.code ? 'true' : 'false') + '"'
+          + ' data-auto="' + esc(evt) + '" data-critere="' + c.cle + '" data-feu="' + esc(n.code) + '">'
+          + esc(n.code) + '<small>' + esc(n.libelle) + '</small></button>';
       }).join('');
       return '<div class="ej-ae-critere"><span class="ej-ae-nom">' + nomCritere(c) + '</span>'
         + '<div class="ej-choix-groupe" role="group" aria-label="' + esc(c.nom) + '">' + boutons + '</div>'
@@ -526,8 +548,8 @@
       + (veoSur(x.veo_url) ? '<div class="ej-ae-video">' + boutonVideo(x.veo_url, 'Revoir le match')
         + '<span class="ej-meta">Revois ton match avant de donner ton avis.</span></div>' : '')
       + rappel + poste
-      + '<p class="ej-meta" style="margin:0">Pour chaque point : <strong>V</strong> ça a bien marché · <strong>O</strong> moyen · <strong>R</strong> difficile. '
-      + 'Si tu mets O ou R, tu peux cocher ce que tu veux travailler.</p>'
+      + '<p class="ej-meta" style="margin:0">Pour chaque point, de <strong>1</strong> (mon point fort) à <strong>5</strong> (à travailler). '
+      + 'De 3 à 5, tu choisis ce que tu veux travailler ; en 1 ou 2, tu peux quand même en ajouter.</p>'
       + criteres + objectifs
       + '<div class="ej-ae-gene"><span class="ej-ae-nom">T’es-tu blessé, ou ressens-tu une gêne ou une fatigue importante ?</span>'
       + '<div class="ej-choix-groupe" role="group" aria-label="Blessure, gêne ou fatigue">' + ouiNon + '</div>'
@@ -670,7 +692,8 @@
         }).join('') + '</div>';
     }).join('');
     return '<section class="ej-carte"><div class="ej-corps"><h2 class="ej-titre">Ma progression</h2>' + h
-      + '<div class="ej-meta">V acquis · O en progrès · R à travailler</div></div></section>';
+      + '<div class="ej-meta">' + esc((CE ? CE.niveaux('critere') : []).map(function (n) { return n.code + ' ' + n.libelle.toLowerCase(); }).join(' · '))
+      + ' (1 = meilleur niveau ; V/O/R = ancienne échelle)</div></div></section>';
   }
 
   function ligneDepliable(cle, pastilleHtml, titre, meta, extra, nouveau, contenu) {
@@ -685,7 +708,7 @@
     if (!bilans.length) return '';
     var lignes = bilans.slice().reverse().map(function (b) {
       var p = PERIODES.filter(function (x) { return x.code === b.periode; })[0] || { titre: b.periode };
-      var nb = CRITERES.filter(function (c) { return b.feux && b.feux[c.cle] === 'V'; }).length;
+      var nb = CRITERES.filter(function (c) { return b.feux && CE && CE.auVert(b.feux[c.cle]); }).length; // v2.6 : 1, 2 ou V
       return ligneDepliable('bilan-' + b.id, '<span class="ej-pastille" style="background:#0c3d24">B</span>',
         p.titre, nb + ' critère' + (nb > 1 ? 's' : '') + ' au vert · publié le ' + dateCourte(b.publie_le), '',
         estNouveau(b.publie_le), contenuBilan(b));
@@ -700,7 +723,7 @@
       var x = m.match || {};
       return ligneDepliable('match-' + m.id,
         m.verrouille ? '<span class="ej-pastille ej-pastille-vide" aria-label="Verrouillé">🔒</span>'
-          : (m.feu ? '<span class="ej-pastille" style="background:' + COULEUR[m.feu] + '">' + esc(m.feu) + '</span>' : pastille(null)),
+          : pastille(m.feu, 'match'),
         titreMatch(x), metaMatch(x), tagNiveau(x.niveau), estNouveau(m.publie_le),
         '<div class="ej-corps" style="padding:0">' + contenuMatch(m) + '</div>');
     }).join('');
@@ -883,21 +906,19 @@
     var evt = b.getAttribute('data-auto');
     var s = saisieDe(evt);
     var bloc = b.closest('[data-ae]');
+    // v2.6 (D53) : « + Ajouter un point à travailler » / « Replier » (critère en 1 ou 2).
+    var tOuv = b.getAttribute('data-travail-ouvrir'), tRep = b.getAttribute('data-travail-replier');
+    if (tOuv || tRep) {
+      var cleT = tOuv || tRep;
+      s.forces[cleT] = !!tOuv;
+      if (tRep) s.sc[cleT] = [];
+      majTravail(bloc, s, cleT);
+      return;
+    }
     if (b.hasAttribute('data-critere')) {
       var cle = b.getAttribute('data-critere');
       s.feux[cle] = b.getAttribute('data-feu');
-      // v2.3 (D33) : « Ce que je veux travailler » seulement sous O ou R.
-      var ouvert = s.feux[cle] === 'O' || s.feux[cle] === 'R';
-      if (!ouvert) s.sc[cle] = [];
-      var bt = bloc.querySelector('[data-bloc-travail="' + cle + '"]');
-      if (bt) {
-        bt.hidden = !ouvert;
-        if (!ouvert) {
-          Array.prototype.forEach.call(bt.querySelectorAll('input[data-auto-sc]'), function (x) { x.checked = false; });
-          var za = bt.querySelector('[data-alerte-travail]');
-          if (za) za.innerHTML = '';
-        }
-      }
+      majTravail(bloc, s, cle);
     } else if (b.hasAttribute('data-bilan')) {
       // v2.3 (D41) : re-clic = effacer.
       var i = b.getAttribute('data-bilan');
@@ -919,12 +940,36 @@
     majBoutonAuto(evt);
   }
 
-  // v2.3 : seulement sous un critère O ou R (contrôle base identique).
+  // v2.6 (D53) : ouvre / ferme « Ce que je veux travailler » d'un critère.
+  // Ouvert d'office en 3, 4, 5 ; en 1 ou 2 s'il est ouvert à la main ou coché.
+  function majTravail(bloc, s, cle) {
+    var f = s.feux[cle];
+    var auto = CE ? CE.ouvreTravail(f) : false;
+    var possible = CE ? CE.travailPossible(f) : false;
+    if (!possible) s.forces[cle] = false;
+    var ouvert = auto || (possible && (s.forces[cle] || (s.sc[cle] && s.sc[cle].length > 0)));
+    if (!ouvert) s.sc[cle] = [];
+    var bt = bloc ? bloc.querySelector('[data-bloc-travail="' + cle + '"]') : null;
+    if (bt) {
+      bt.hidden = !ouvert;
+      if (!ouvert) {
+        Array.prototype.forEach.call(bt.querySelectorAll('input[data-auto-sc]'), function (x) { x.checked = false; });
+        var za = bt.querySelector('[data-alerte-travail]');
+        if (za) za.innerHTML = '';
+      }
+      var rp = bt.querySelector('[data-travail-replier]');
+      if (rp) rp.hidden = !(ouvert && !auto);
+    }
+    var lien = bloc ? bloc.querySelector('[data-travail-ouvrir="' + cle + '"]') : null;
+    if (lien) lien.hidden = !(possible && !ouvert);
+  }
+
+  // v2.6 : sous tout critère noté (1..5 ; contrôle base identique, sql_289).
   function sousCriteresEnvoi(s) {
     var o = {};
     CRITERES.forEach(function (c) {
       var f = s.feux[c.cle];
-      if ((f === 'O' || f === 'R') && s.sc[c.cle] && s.sc[c.cle].length) o[c.cle] = s.sc[c.cle].slice();
+      if (CE && CE.travailPossible(f) && s.sc[c.cle] && s.sc[c.cle].length) o[c.cle] = s.sc[c.cle].slice();
     });
     return o;
   }
