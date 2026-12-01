@@ -1,6 +1,16 @@
 /* =====================================================================
  * evaluation-joueur.js — Page Évaluation d'un joueur (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.6 — 1er décembre 2026 — EVAL-JOUEUR Avenant E, lot E3
+ *   FAIT FOI §13 (D51–D58), sql_289, js/criteres-eval.js v1.1,
+ *   data/criteres-eval.json v1.2.
+ *   v1.6 : bilans de période sur 5 niveaux ('1' = meilleur, D51/D52),
+ *          libellés et couleurs du référentiel (D56) ; points à travailler
+ *          ouverts d'office en 3, 4, 5, possibles en 1 ou 2 par le lien
+ *          « + Ajouter un point à travailler » (D53) ; valeur V/O/R déjà
+ *          enregistrée affichée « Ancienne échelle » et conservée tant
+ *          qu'aucun niveau n'est choisi (D55) ; pastilles des évals match
+ *          et frise des auto-évaluations sur les deux échelles.
  * Version : v1.5 — 22 novembre 2026 — EVAL-JOUEUR Avenant C, lot C3
  *   FAIT FOI §11 (D29–D45), sql_286, supabase-client v2.02,
  *   js/criteres-eval.js v1.0, data/criteres-eval.json v1.1.
@@ -75,11 +85,22 @@
     { cle: 'comprehension', nom: 'Lecture du jeu' }, { cle: 'etat_esprit', nom: 'Engagement & collectif' },
     { cle: 'mental', nom: 'Mental' }, { cle: 'tech_poste', nom: 'Technique au poste' }
   ];
-  var FEUX = [
-    { v: 'V', titre: 'Vert — acquis' },
-    { v: 'O', titre: 'Orange — en progrès' },
-    { v: 'R', titre: 'Rouge — à travailler' }
-  ];
+  // v1.6 (Avenant E, D51/D56) : niveaux 1 à 5 du référentiel ; V/O/R lisibles (D55).
+  function niveauxCritere() { return CE ? CE.niveaux('critere') : []; }
+  function styleNiv(v, type) { return CE ? CE.styleNiveau(v, type) : ''; }
+  function estAncien(v) { return v === 'V' || v === 'O' || v === 'R'; }
+  function pastilleNiv(v, type, titre) {
+    if (!v) return '<span class="ev-pastille ev-pastille-vide">·</span>';
+    var i = CE ? CE.infoNiveau(v, type) : null;
+    return '<span class="ev-pastille ev-pastille-niv" style="' + esc(styleNiv(v, type)) + '" title="'
+      + esc((titre ? titre + ' — ' : '') + v + (i ? ' · ' + i.libelle : '')) + '">' + esc(v) + '</span>';
+  }
+  function htmlAncien(v, cible) {
+    if (!estAncien(v)) return '';
+    var i = CE ? CE.infoNiveau(v, 'critere') : null;
+    return '<span class="ev-ancien" data-ancien="' + esc(cible) + '" data-v="' + esc(v) + '">Ancienne échelle : '
+      + pastilleNiv(v, 'critere') + (i ? ' ' + esc(i.libelle) : '') + '</span>';
+  }
   // L4 : page publique de l'espace joueur (jeton dans ?t=).
   var PAGE_ESPACE = 'espace-joueur.html';
 
@@ -207,7 +228,8 @@
       + (nbSignal ? '<div><div class="ev-kpi-v" style="color:#a52f2f">⚠ ' + nbSignal + '</div><div class="ev-kpi-l">signalement'
         + (nbSignal > 1 ? 's' : '') + ' santé</div></div>' : '')
       + '</div>'
-      + '<p class="ev-legende"><strong>V</strong> acquis · <strong>O</strong> en progrès · <strong>R</strong> à travailler. '
+      + '<p class="ev-legende">' + niveauxCritere().map(function (n) { return '<strong>' + esc(n.code) + '</strong> ' + esc(n.libelle.toLowerCase()); }).join(' · ')
+      + ' (1 = meilleur niveau). '
       + 'Le joueur ne voit que ce qui est <strong>publié</strong>.</p>'
       + '</div></section>';
   }
@@ -246,8 +268,14 @@
         + (coches.indexOf(x.code) >= 0 ? ' checked' : '') + dis + '><span>' + esc(x.libelle) + '</span></label>';
     }).join('') + '</div>';
   }
+  // v1.6 (D53) : ouvert d'office en 3, 4, 5 (et O, R) ; en 1 ou 2, ouvert
+  // s'il y a déjà des cases cochées, sinon lien « + Ajouter un point ».
   function htmlBlocSous(periode, cle, feu, coches, dis) {
     if (cle === 'tech_poste' && CE && CE.sansSousCriteresPoste(categorieCode())) return '';
+    var auto = CE ? CE.ouvreTravail(feu) : false;
+    var possible = CE ? CE.travailPossible(feu) : false;
+    var ouvert = auto || (possible && coches.length > 0);
+    var id = periode + ':' + cle;
     var famille = '';
     if (cle === 'tech_poste') {
       var fam = familleDe(periode, coches);
@@ -256,24 +284,50 @@
           return '<option value="' + esc(f.code) + '"' + (f.code === fam ? ' selected' : '') + '>' + esc(f.nom) + '</option>';
         }).join('') + '</select></label>';
     }
-    return '<div class="ev-sc" data-bloc-sc="' + periode + ':' + cle + '"' + (feu === 'O' || feu === 'R' ? '' : ' hidden') + '>'
-      + '<div class="ev-sc-titre">À travailler <span class="ev-note">(facultatif)</span></div>' + famille
+    return '<button type="button" class="ev-sc-lien" data-periode="' + periode + '" data-ouvrir-sc="' + cle + '"'
+      + (possible && !ouvert ? '' : ' hidden') + dis + '>+ Ajouter un point à travailler</button>'
+      + '<div class="ev-sc" data-bloc-sc="' + id + '"' + (ouvert ? '' : ' hidden') + '>'
+      + '<div class="ev-sc-tete"><span class="ev-sc-titre" data-titre-sc="1">' + (auto ? 'À travailler' : 'Un point à travailler quand même')
+      + ' <span class="ev-note">(facultatif)</span></span>'
+      + '<button type="button" class="ev-sc-replier" data-periode="' + periode + '" data-replier-sc="' + cle + '"'
+      + (ouvert && !auto ? '' : ' hidden') + dis + '>Replier</button></div>' + famille
       + '<div data-liste-sc="' + periode + ':' + cle + '">' + htmlCases(periode, cle, coches, dis) + '</div>'
       + '<div data-alerte-sc="' + periode + ':' + cle + '">' + htmlAlerte(coches.length) + '</div></div>';
   }
-  function majBlocSous(periode, cle) {
+  // v1.6 (D55) : niveau choisi, sinon l'ancienne valeur V/O/R encore affichée.
+  function valeurDe(sec, periode, cle) {
+    var actif = sec.querySelector('.ev-feu[data-critere="' + cle + '"][aria-pressed="true"]');
+    if (actif) return actif.getAttribute('data-feu');
+    var anc = sec.querySelector('[data-ancien="' + periode + ':' + cle + '"]');
+    return anc && !anc.hidden ? anc.getAttribute('data-v') : null;
+  }
+  // v1.6 (D53) : force true = ouvrir (lien), false = replier, undefined = selon l'état.
+  function majBlocSous(periode, cle, force) {
     var sec = $('ev-periode-' + periode);
     if (!sec) return;
-    var actif = sec.querySelector('.ev-feu[data-critere="' + cle + '"][aria-pressed="true"]');
-    var feu = actif ? actif.getAttribute('data-feu') : null;
+    var feu = valeurDe(sec, periode, cle);
     var bloc = sec.querySelector('[data-bloc-sc="' + periode + ':' + cle + '"]');
     if (!bloc) return;
-    var ouvert = feu === 'O' || feu === 'R';
+    var auto = CE ? CE.ouvreTravail(feu) : false;
+    var possible = CE ? CE.travailPossible(feu) : false;
+    if (force === false) {
+      Array.prototype.forEach.call(bloc.querySelectorAll('input[data-sc]'), function (x) { x.checked = false; });
+    }
+    if (force === true) bloc.setAttribute('data-force', '1');
+    if (force === false || !possible) bloc.removeAttribute('data-force');
+    var nb = bloc.querySelectorAll('input[data-sc]:checked').length;
+    var ouvert = auto || (possible && (nb > 0 || bloc.getAttribute('data-force') === '1'));
     bloc.hidden = !ouvert;
     if (!ouvert) {
       Array.prototype.forEach.call(bloc.querySelectorAll('input[data-sc]'), function (x) { x.checked = false; });
-      majAlerte(periode, cle);
     }
+    majAlerte(periode, cle);
+    var lien = sec.querySelector('[data-ouvrir-sc="' + cle + '"]');
+    if (lien) lien.hidden = !(possible && !ouvert);
+    var rep = bloc.querySelector('[data-replier-sc]');
+    if (rep) rep.hidden = !(ouvert && !auto);
+    var titre = bloc.querySelector('[data-titre-sc]');
+    if (titre) titre.firstChild.nodeValue = auto ? 'À travailler ' : 'Un point à travailler quand même ';
   }
   function majAlerte(periode, cle) {
     var sec = $('ev-periode-' + periode);
@@ -311,15 +365,16 @@
     var criteres = CRITERES.map(function (c) {
       var feu = b && b.feux ? b.feux[c.cle] : null;
       var obs = b && b.obs ? b.obs[c.cle] : '';
-      var boutons = FEUX.map(function (f) {
-        return '<button type="button" class="ev-feu ev-feu-' + f.v + '" title="' + esc(f.titre) + '"'
-          + ' aria-pressed="' + (feu === f.v ? 'true' : 'false') + '"'
-          + ' data-periode="' + p.code + '" data-critere="' + c.cle + '" data-feu="' + f.v + '"' + dis + '>' + f.v + '</button>';
+      var boutons = niveauxCritere().map(function (n) {
+        return '<button type="button" class="ev-feu ev-niv" style="' + esc(styleNiv(n.code, 'critere')) + '" title="' + esc(n.code + ' · ' + n.libelle) + '"'
+          + ' aria-pressed="' + (feu === n.code ? 'true' : 'false') + '"'
+          + ' data-periode="' + p.code + '" data-critere="' + c.cle + '" data-feu="' + esc(n.code) + '"' + dis + '>' + esc(n.code) + '</button>';
       }).join('');
       var coches = b && b.sous_criteres && Array.isArray(b.sous_criteres[c.cle]) ? b.sous_criteres[c.cle] : [];
       return '<div class="ev-critere-bloc"><div class="ev-critere">'
         + '<span class="ev-critere-nom">' + esc(c.nom) + (c.ffr ? '<span class="ev-ffr">' + esc(c.ffr) + '</span>' : '') + '</span>'
-        + '<div class="ev-feux" role="group" aria-label="' + esc('Feu — ' + c.nom) + '">' + boutons + '</div>'
+        + '<div class="ev-feux-zone"><div class="ev-feux" role="group" aria-label="' + esc('Niveau — ' + c.nom) + '">' + boutons + '</div>'
+        + htmlAncien(feu, p.code + ':' + c.cle) + '</div>'
         + '<textarea class="ev-obs" rows="2" aria-label="' + esc('Observation — ' + c.nom) + '"'
         + ' data-periode="' + p.code + '" data-obs="' + c.cle + '"' + dis
         + ' placeholder="Observation (visible du joueur et de sa famille une fois publiée)">' + esc(obs || '') + '</textarea>'
@@ -369,9 +424,7 @@
       corps = '<ul class="ev-matchs">' + ms.map(function (m) {
         var x = m.match || {};
         var titre = x.adversaire ? 'vs ' + x.adversaire : (x.libelle || 'Match');
-        var pastille = m.feu
-          ? '<span class="ev-pastille ev-pastille-' + esc(m.feu) + '">' + esc(m.feu) + '</span>'
-          : '<span class="ev-pastille ev-pastille-vide">·</span>';
+        var pastille = pastilleNiv(m.feu, 'match');
         var statut = m.statut === 'publie'
           ? '<span class="ev-badge ev-badge-publie">Publiée</span>'
           : '<span class="ev-badge ev-badge-brouillon">Brouillon</span>';
@@ -414,9 +467,7 @@
       var frise = CRITERES.map(function (c) {
         var points = chrono.map(function (a) {
           var f = a.feux ? a.feux[c.cle] : null;
-          return f
-            ? '<span class="ev-pastille ev-pastille-' + esc(f) + '" title="' + esc(titreAuto(a)) + '">' + esc(f) + '</span>'
-            : '<span class="ev-pastille ev-pastille-vide">·</span>';
+          return pastilleNiv(f, 'critere', titreAuto(a));
         }).join('');
         return '<div class="ev-critere" style="grid-template-columns:minmax(170px,230px) minmax(0,1fr)">'
           + '<span class="ev-critere-nom">' + esc(c.nom) + '</span>'
@@ -456,6 +507,11 @@
       var cible = ev.target.closest('button');
       if (!cible || cible.disabled) return;
       if (cible.classList.contains('ev-feu')) { basculerFeu(cible); return; }
+      // v1.6 (D53) : points à travailler en 1 ou 2 (ouvrir / replier).
+      var osc = cible.getAttribute('data-ouvrir-sc');
+      if (osc) { majBlocSous(cible.getAttribute('data-periode'), osc, true); return; }
+      var rsc = cible.getAttribute('data-replier-sc');
+      if (rsc) { majBlocSous(cible.getAttribute('data-periode'), rsc, false); marquerModifie(cible.getAttribute('data-periode')); return; }
       var action = cible.getAttribute('data-action');
       if (action) { agirPeriode(action, cible.getAttribute('data-periode'), cible); return; }
       if (cible.id === 'ev-lien-creer') { genererLien(false); return; }
@@ -490,8 +546,14 @@
     var groupe = btn.parentNode.querySelectorAll('.ev-feu');
     var dejaActif = btn.getAttribute('aria-pressed') === 'true';
     Array.prototype.forEach.call(groupe, function (b) { b.setAttribute('aria-pressed', 'false'); });
-    if (!dejaActif) btn.setAttribute('aria-pressed', 'true'); // re-clic = effacer le feu
-    if (btn.getAttribute('data-critere')) majBlocSous(periode, btn.getAttribute('data-critere'));
+    if (!dejaActif) btn.setAttribute('aria-pressed', 'true'); // re-clic = effacer le niveau
+    var cle = btn.getAttribute('data-critere');
+    if (cle) {
+      // v1.6 (D55) : choisir (ou effacer) un niveau remplace l'ancienne valeur.
+      var anc = $('ev-periode-' + periode).querySelector('[data-ancien="' + periode + ':' + cle + '"]');
+      if (anc) anc.hidden = true;
+      majBlocSous(periode, cle);
+    }
     marquerModifie(periode);
   }
 
@@ -504,12 +566,12 @@
       b['objectif_' + n] = el ? el.value.trim() : '';
     });
     CRITERES.forEach(function (c) {
-      var actif = sec.querySelector('.ev-feu[data-critere="' + c.cle + '"][aria-pressed="true"]');
-      b.feux[c.cle] = actif ? actif.getAttribute('data-feu') : null;
+      b.feux[c.cle] = valeurDe(sec, periode, c.cle); // v1.6 (D55)
       var obs = sec.querySelector('textarea[data-obs="' + c.cle + '"]');
       b.obs[c.cle] = obs ? obs.value.trim() : '';
-      // v1.5 (D39) : points à travailler, seulement sous un O ou un R.
-      if (b.feux[c.cle] === 'O' || b.feux[c.cle] === 'R') {
+      // v1.6 (D53) : points à travailler sous tout critère noté (1..5, O, R), bloc ouvert.
+      var bloc = sec.querySelector('[data-bloc-sc="' + periode + ':' + c.cle + '"]');
+      if (CE && CE.travailPossible(b.feux[c.cle]) && bloc && !bloc.hidden) {
         var codes = Array.prototype.map.call(sec.querySelectorAll('input[data-sc="' + c.cle + '"]:checked'), function (x) { return x.value; });
         if (codes.length) b.sous_criteres[c.cle] = codes;
       }
