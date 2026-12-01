@@ -1,6 +1,12 @@
 /* =====================================================================
  * recap-evals-match.js — Récap des évaluations d'un match (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.2 — 1er décembre 2026 — EVAL-JOUEUR Avenant E, lot E3
+ *   FAIT FOI §13 (D51–D58), sql_289, js/criteres-eval.js v1.1.
+ *   v1.2 : pastilles 1 à 5 (couleurs du référentiel, D51/D56) et
+ *          anciennes V/O/R conservées (D55) ; désaccord coach / joueur
+ *          compté seulement sur la même échelle ; légende reprise des
+ *          libellés du référentiel ; « Feu match » devient « Note match ».
  * Version : v1.1 — 22 novembre 2026 — EVAL-JOUEUR Avenant C, lot C3
  *   FAIT FOI Conception-EVAL-JOUEUR-v1.md §11 (D42, D43), sql_286,
  *   js/criteres-eval.js v1.0.
@@ -45,7 +51,8 @@
     { cle: 'comprehension', nom: 'Lecture du jeu' }, { cle: 'etat_esprit', nom: 'Engagement & collectif' },
     { cle: 'mental', nom: 'Mental' }, { cle: 'tech_poste', nom: 'Technique au poste' }
   ];
-  var FEUX = { V: true, O: true, R: true };
+  // v1.2 (Avenant E) : valeurs lisibles = 1..5 (nouvelle échelle) et V/O/R (ancienne).
+  function lisible(v) { return !!(CE && (CE.estNiveau(v) || CE.estAncien(v))); }
 
   var etat = { evenementId: null, match: null, joueurs: [] };
 
@@ -61,8 +68,15 @@
     var d = new Date(String(iso).slice(0, 10) + 'T12:00:00');
     return isNaN(d.getTime()) ? '' : d.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
   }
-  function pastille(v) {
-    return FEUX[v] ? '<span class="p p-' + v + '">' + v + '</span>' : '<span class="vide">—</span>';
+  function pastille(v, type) {
+    var i = lisible(v) ? CE.infoNiveau(v, type || 'critere') : null;
+    return i ? '<span class="p" style="background:' + esc(i.fond) + ';color:' + esc(i.texte) + '" title="' + esc(v + ' · ' + i.libelle) + '">'
+      + esc(v) + '</span>' : '<span class="vide">—</span>';
+  }
+  function legendeNiveaux(type) {
+    return (CE ? CE.niveaux(type) : []).map(function (n) {
+      return pastille(n.code, type) + ' ' + esc(n.libelle.toLowerCase());
+    }).join(' · ');
   }
   var VIDE = '<span class="vide">—</span>';
   // v1.1 : nombre de points « à travailler » cochés (écran et impression).
@@ -103,9 +117,9 @@
     return '<div class="tete"><h1>Récap évaluations — ' + esc(m.libelle || 'Match') + '</h1>'
       + '<div class="meta">' + esc(meta) + '</div></div>'
       + '<div class="legende">Pour chaque critère : <b>C</b> = coach, <b>J</b> = joueur (auto-évaluation) ; le petit chiffre = points « à travailler » cochés. '
-      + '<span class="p p-V">V</span> acquis · <span class="p p-O">O</span> en progrès · <span class="p p-R">R</span> à travailler. '
+      + 'Critères : ' + legendeNiveaux('critere') + '. '
       + 'Case encadrée = coach et joueur ne sont pas d’accord. « Retour du joueur » = son mot dans l’auto-évaluation, puis ↪ sa réponse à l’éval du coach. '
-      + 'Feu match : V gros match · O dans le match · R match difficile. — = pas encore saisi.</div>';
+      + 'Match : ' + legendeNiveaux('match') + '. V/O/R = ancienne échelle. — = pas encore saisi.</div>';
   }
 
   function colgroup() {
@@ -116,7 +130,7 @@
   }
 
   function thead() {
-    var l1 = '<tr><th rowspan="2">N°</th><th rowspan="2">Joueur</th><th rowspan="2">Poste<br>joué</th><th rowspan="2">Feu<br>match</th>';
+    var l1 = '<tr><th rowspan="2">N°</th><th rowspan="2">Joueur</th><th rowspan="2">Poste<br>joué</th><th rowspan="2">Note<br>match</th>';
     var l2 = '<tr class="sous">';
     CRITERES.forEach(function (c) {
       l1 += '<th colspan="2" class="sep" title="' + esc(c.nom) + '">' + esc(COURT[c.cle] || c.nom) + '</th>';
@@ -146,11 +160,11 @@
       + '<td class="nom">' + esc((j.nom || '') + ' ' + (j.prenom || ''))
       + ' <button type="button" class="re-detail-btn re-ecran-seul" data-detail="' + esc(j.personne_id) + '" aria-expanded="false">Détail</button></td>'
       + '<td class="poste">' + (poste ? esc(poste) : VIDE) + '</td>'
-      + '<td>' + pastille(e && e.feu) + '</td>';
+      + '<td>' + pastille(e && e.feu, 'match') + '</td>';
     CRITERES.forEach(function (c) {
-      var cv = FEUX[crit[c.cle]] ? crit[c.cle] : null;
-      var jv = FEUX[feux[c.cle]] ? feux[c.cle] : null;
-      var diff = !!(cv && jv && cv !== jv);
+      var cv = lisible(crit[c.cle]) ? crit[c.cle] : null;
+      var jv = lisible(feux[c.cle]) ? feux[c.cle] : null;
+      var diff = !!(CE && CE.comparables(cv, jv) && cv !== jv);
       if (diff) compte.ecarts++;
       h += '<td class="sep' + (diff ? ' ecart' : '') + '">' + pastille(cv) + nb(scC[c.cle]) + '</td>'
         + '<td class="j' + (diff ? ' ecart' : '') + '">' + pastille(jv) + nb(scJ[c.cle]) + '</td>';
