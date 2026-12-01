@@ -316,7 +316,7 @@ Retour terrain du 01/12/2026 de **Jean** et **Vivien**, après la première éva
 
 ### 13.2 Décisions
 
-- **D51 — Échelle à 5 niveaux, 1 = meilleur.** Note du match : 1 Match de référence · 2 Très bon match · 3 Dans le match · 4 Match moyen · 5 Match difficile *(Manu)*. Critères : 1 Point fort · 2 Solide · 3 Correct · 4 Fragile · 5 À travailler *(maquette validée)*. Couleurs : vert foncé, vert, jaune, orange, rouge, qui se distinguent aussi en clarté.
+- **D51 — Échelle à 5 niveaux, 1 = meilleur.** Note du match : 1 Match de référence · 2 Très bon match · 3 Dans le match · 4 Match moyen · 5 Match difficile *(Manu)*. Critères : 1 Point fort · 2 Solide · 3 Correct · 4 Fragile · 5 À travailler *(maquette validée)*. Couleurs : vert foncé, vert, jaune, orange, rouge ; le chiffre est toujours écrit dans la pastille, la couleur ne porte jamais seule l'information.
 - **D52 — Partout.** Éval match du coach (note du match + 6 critères), bilans de période et auto-évaluation du joueur, pour garder la comparaison coach / joueur (D23, D42). [Recommandé]
 - **D53 — Points à travailler.** Ouverts d'office pour un critère en 3, 4 ou 5 ; en 1 ou 2, liste repliée derrière un lien « + Ajouter un point à travailler » (repliable). Même règle côté joueur. Remplace la règle « seulement sous un O ou un R » de D33 / D39 ; le message de priorisation (D34) est inchangé. *(Jean et Vivien ; modalité [Recommandé])*
 - **D54 — Stockage, option A.** Mêmes colonnes texte ; les contrôles acceptent `'1'` à `'5'` en plus de `'V','O','R'`. Aucune nouvelle colonne. [Recommandé, retenu par Manu]
@@ -342,3 +342,8 @@ Retour terrain du 01/12/2026 de **Jean** et **Vivien**, après la première éva
 
 - Conversion automatique de l'historique (D55).
 - Module de statistiques sur les évaluations (D57 en fixe seulement la règle).
+
+### 13.6 Journal
+
+- **E1** (01/12/2026) : `sql_289` — essai à blanc T01–T14 verts (rien conservé, contrôlé après coup), COMMIT via `apply_migration` sur « feu vert COMMIT » de Manu (version `20261201094601`), vérifié par SELECT séparé : 7 contraintes à 1..5 + V/O/R validées, 2 fonctions remplacées sans surcharge, droits inchangés, données inchangées (33 / 2 / 12). Sondes et essai exécutés par l'agent via MCP Supabase (écart tracé).
+- **E2 à E4** (01/12/2026) : `data/criteres-eval.json` v1.2, `js/criteres-eval.js` v1.1, `js/eval-match.js` v1.8 + `eval-match.html`, `js/evaluation-joueur.js` v1.6 + `evaluation-joueur.html`, `js/recap-evals-match.js` v1.2, `js/espace-joueur.js` v2.6 + `espace-joueur.html` livrés ; tests hors navigateur (jsdom) verts sur les quatre pages. Décision technique : couleurs des niveaux 2 et 4 foncées par rapport à la maquette (#2f7d3f, #a85a08) pour que le chiffre blanc reste lisible (contraste ≥ 4,5:1). Recettes terrain en attente.
