@@ -1,6 +1,15 @@
 /* =====================================================================
  * eval-match.js — Saisie des évals match (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.9 — 11 décembre 2026 — LIEN-NOMME (retour terrain de Jean, SR-F)
+ *   v1.9 : le lien copié porte le nom du joueur en clair (…?t=<jeton>&joueur=
+ *          Prenom-NOM, sans accents) pour éviter d'envoyer le lien d'un
+ *          joueur à un autre ; espace-joueur.js ne lit que t= et efface
+ *          l'adresse à l'ouverture (aucun effet sur l'accès, aucun SQL).
+ *          Copie fiabilisée : API presse-papiers, sinon copie classique
+ *          (execCommand), sinon champ à copier à la main signalé en rouge
+ *          (le presse-papiers peut encore contenir le lien précédent).
+ *          Message de confirmation nommant le joueur copié.
  * Version : v1.8 — 1er décembre 2026 — EVAL-JOUEUR Avenant E, lot E3
  *   FAIT FOI §13 (D51–D58), sql_289, js/criteres-eval.js v1.1,
  *   data/criteres-eval.json v1.2.
@@ -327,10 +336,38 @@
   // ------------------------------------------------------------------
   // v1.3 — lien personnel du joueur depuis l'éval match
   // ------------------------------------------------------------------
-  function urlEspace(jeton) {
+  // v1.9 (LIEN-NOMME) : « Prenom-NOM » sans accents ni espaces, lisible
+  // dans le lien collé. Paramètre ignoré par l'espace joueur (seul t= compte).
+  function nomPourLien(j) {
+    var s = ((j && j.prenom) || '') + '-' + ((j && j.nom) || '');
+    if (typeof s.normalize === 'function') s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+  function urlEspace(jeton, j) {
     var base = window.location.href.split('?')[0].split('#')[0];
     base = base.substring(0, base.lastIndexOf('/') + 1);
-    return base + PAGE_ESPACE + '?t=' + encodeURIComponent(jeton);
+    var nom = nomPourLien(j);
+    return base + PAGE_ESPACE + '?t=' + encodeURIComponent(jeton) + (nom ? '&joueur=' + nom : '');
+  }
+  // v1.9 : copie fiable — API presse-papiers, sinon copie classique.
+  async function copierTexte(texte) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(texte); return true; }
+    } catch (_) { /* repli ci-dessous */ }
+    var ta = null;
+    try {
+      ta = document.createElement('textarea');
+      ta.value = texte;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      return !!document.execCommand('copy');
+    } catch (_) {
+      return false;
+    } finally {
+      if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+    }
   }
   function msgLien(texte, ok) {
     var z = $('em-lien-msg');
@@ -382,17 +419,18 @@
     }
     var t = etat.liens[j.personne_id];
     if (!t) return;
-    var url = urlEspace(t);
+    var url = urlEspace(t, j);
     if (action === 'whatsapp') {
       window.open('https://wa.me/?text=' + encodeURIComponent(texteWhatsApp(j, url)), '_blank', 'noopener');
       return;
     }
-    try {
-      await navigator.clipboard.writeText(url);
-      msgLien('Lien copié dans le presse-papiers.', true);
-    } catch (_) {
+    var qui = ((j.prenom || '') + ' ' + (j.nom || '')).trim();
+    if (await copierTexte(url)) {
+      msgLien('Lien de ' + qui + ' copié (son nom figure à la fin du lien).', true);
+    } else {
       var z = $('em-lien-msg');
-      z.innerHTML = '<div class="ev-ok">Copie automatique impossible. Lien à copier :</div>'
+      z.innerHTML = '<div class="ev-erreur">Copie automatique impossible : le presse-papiers contient peut-être encore le lien d’un autre joueur. Lien de '
+        + esc(qui) + ' à copier à la main :</div>'
         + '<input type="text" readonly class="ev-obs" id="em-lien-brut" value="' + esc(url) + '">';
       var champ = $('em-lien-brut');
       if (champ) { champ.focus(); champ.select(); }
