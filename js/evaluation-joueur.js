@@ -1,6 +1,14 @@
 /* =====================================================================
  * evaluation-joueur.js — Page Évaluation d'un joueur (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.7 — 11 décembre 2026 — LIEN-NOMME (retour terrain de Jean, SR-F)
+ *   v1.7 : le lien copié porte le nom du joueur en clair (…?t=<jeton>&joueur=
+ *          Prenom-NOM, sans accents), aussi dans le message WhatsApp ;
+ *          espace-joueur.js ne lit que t= (aucun effet sur l'accès, aucun
+ *          SQL). Jeton gardé en mémoire et préchargé à l'affichage : la
+ *          copie part sans attente réseau (certains navigateurs refusent
+ *          la copie après une attente). Copie fiabilisée (API presse-
+ *          papiers, sinon execCommand, sinon champ manuel signalé en rouge).
  * Version : v1.6 — 1er décembre 2026 — EVAL-JOUEUR Avenant E, lot E3
  *   FAIT FOI §13 (D51–D58), sql_289, js/criteres-eval.js v1.1,
  *   data/criteres-eval.json v1.2.
@@ -108,7 +116,8 @@
     joueurId: null,
     dossier: null,     // réponse de lister_evals_joueur
     modifies: {},      // periode -> true si saisie non enregistrée
-    familles: {}       // v1.5 : periode -> famille de postes choisie (Technique au poste)
+    familles: {},      // v1.5 : periode -> famille de postes choisie (Technique au poste)
+    jeton: null        // v1.7 : jeton du lien actif, gardé en mémoire (null = à relire)
   };
 
   // ------------------------------------------------------------------
@@ -139,10 +148,39 @@
     return null;
   }
   function peutEcrire() { return !!(etat.dossier && etat.dossier.peut_ecrire); }
+  // v1.7 (LIEN-NOMME) : « Prenom-NOM » sans accents ni espaces, lisible
+  // dans le lien collé. Paramètre ignoré par l'espace joueur (seul t= compte).
+  function nomPourLien() {
+    var j = (etat.dossier && etat.dossier.joueur) || {};
+    var s = (j.prenom || '') + '-' + (j.nom || '');
+    if (typeof s.normalize === 'function') s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
   function lienEspace(token) {
     var base = window.location.href.split('?')[0].split('#')[0];
     base = base.substring(0, base.lastIndexOf('/') + 1);
-    return base + PAGE_ESPACE + '?t=' + encodeURIComponent(token);
+    var nom = nomPourLien();
+    return base + PAGE_ESPACE + '?t=' + encodeURIComponent(token) + (nom ? '&joueur=' + nom : '');
+  }
+  // v1.7 : copie fiable — API presse-papiers, sinon copie classique.
+  async function copierTexte(texte) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(texte); return true; }
+    } catch (_) { /* repli ci-dessous */ }
+    var ta = null;
+    try {
+      ta = document.createElement('textarea');
+      ta.value = texte;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      return !!document.execCommand('copy');
+    } catch (_) {
+      return false;
+    } finally {
+      if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+    }
   }
   function message(zoneId, texte, ok) {
     var z = $(zoneId);
@@ -177,6 +215,7 @@
       + rendreAutoEvals();
     $('ev-page').innerHTML = html;
     brancher();
+    if (d.lien && !etat.jeton) prechargerJeton(); // v1.7
   }
 
   function rendreLien() {
@@ -645,6 +684,7 @@
     message('ev-lien-msg', '');
     var r = await SupabaseHub.genererLienEspaceJoueur(etat.joueurId);
     if (!r.ok) { message('ev-lien-msg', r.error); return; }
+    etat.jeton = null; // v1.7 : nouveau jeton, à relire
     etat.dossier.lien = { actif: true, date_creation: r.data.date_creation, derniere_consultation: null,
       code_defini: false, code_bloque_jusqua: null };
     rendre();
@@ -652,10 +692,20 @@
   }
 
   async function lireJeton() {
+    if (etat.jeton) return etat.jeton; // v1.7
     var r = await SupabaseHub.getLienEspaceJoueur(etat.joueurId);
     if (!r.ok) { message('ev-lien-msg', r.error); return null; }
     if (!r.data || !r.data.token) { message('ev-lien-msg', 'Aucun lien actif.'); return null; }
-    return r.data.token;
+    etat.jeton = r.data.token;
+    return etat.jeton;
+  }
+  // v1.7 : lecture silencieuse du jeton dès l'affichage (erreurs ignorées,
+  // lireJeton les affichera au clic si besoin).
+  async function prechargerJeton() {
+    try {
+      var r = await SupabaseHub.getLienEspaceJoueur(etat.joueurId);
+      if (r.ok && r.data && r.data.token && !etat.jeton) etat.jeton = r.data.token;
+    } catch (_) { /* rien */ }
   }
 
   async function copierLien() {
@@ -663,13 +713,15 @@
     var jeton = await lireJeton();
     if (!jeton) return;
     var url = lienEspace(jeton);
-    try {
-      await navigator.clipboard.writeText(url);
-      message('ev-lien-msg', 'Lien copié dans le presse-papiers.', true);
-    } catch (_) {
+    var j = etat.dossier.joueur || {};
+    var qui = ((j.prenom || '') + ' ' + (j.nom || '')).trim();
+    if (await copierTexte(url)) {
+      message('ev-lien-msg', 'Lien de ' + qui + ' copié (son nom figure à la fin du lien).', true);
+    } else {
       // Repli : afficher le lien à copier à la main.
       var z = $('ev-lien-msg');
-      z.innerHTML = '<div class="ev-ok">Copie automatique impossible. Lien à copier :</div>'
+      z.innerHTML = '<div class="ev-erreur">Copie automatique impossible : le presse-papiers contient peut-être encore le lien d’un autre joueur. Lien de '
+        + esc(qui) + ' à copier à la main :</div>'
         + '<input type="text" readonly class="ev-obs" id="ev-lien-brut" value="' + esc(url) + '">';
       var champ = $('ev-lien-brut');
       if (champ) { champ.focus(); champ.select(); }
