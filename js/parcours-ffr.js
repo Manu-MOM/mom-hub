@@ -1,6 +1,17 @@
 /* =====================================================================
  * parcours-ffr.js — Lecture des feuilles de match FFR (Mon Club House)
  * ---------------------------------------------------------------------
+ * Version : v1.3 — 12 décembre 2026 — correctif (match Vincennes – ABCD XV)
+ *   v1.3 : sur l'onglet Compositions, Mon Club House tronque un nom
+ *          d'équipe long (« Rst Vincennes / Rosny Ala... ») : le XV de
+ *          départ de cette équipe n'était pas lu, ses marqueurs étaient
+ *          « introuvables » et l'import bloqué. Un nom tronqué est désormais
+ *          reconnu par son début (memeEquipe), s'il désigne une seule des
+ *          deux équipes. En-tête : la phase peut arriver éclatée
+ *          (« Qualification » « - Poule » « 1 » « - » « Journée 9 ») ; le
+ *          score est cherché plus loin (14 lignes au lieu de 8) et la phase
+ *          recollée (« Qualification - Poule 1 - Journée 9 »). Contrôle
+ *          bloquant du score inchangé.
  * Version : v1.2 — 3 novembre 2026 — PARCOURS-PERFORMANCE lot L3 (D2, D8)
  *   v1.2 : bouton « Ajouter aux / Retirer des favoris » de Mon Club House
  *          (affiché près de l'équipe favorite du compte) ignoré ; la phase
@@ -152,7 +163,7 @@
     }
     if (iDate < 0) return null;
     var iScore = -1, sDom = null, sExt = null;
-    for (var j = iDate + 1; j < Math.min(L.length, iDate + 8); j++) {
+    for (var j = iDate + 1; j < Math.min(L.length, iDate + 14); j++) {
       var s = /^(\d{1,3})\s*-\s*(\d{1,3})$/.exec(L[j].t);
       if (s) { iScore = j; sDom = +s[1]; sExt = +s[2]; break; }
     }
@@ -167,11 +178,35 @@
     return {
       date: date, heure: heure,
       competition: milieu[0] || null,
-      phase: milieu.length > 1 ? milieu.slice(1).join(' - ') : null,
+      phase: milieu.length > 1 ? recollerPhase(milieu.slice(1)) : null,
       domicile: domicile, exterieur: L[k].t,
       score: { dom: sDom, ext: sExt },
       fin: k
     };
+  }
+
+  // v1.3 — « Qualification » « - Poule » « 1 » « - » « Journée 9 »
+  //        → « Qualification - Poule 1 - Journée 9 ». Morceaux ordinaires
+  //        toujours séparés par « - » (comportement v1.2).
+  function recollerPhase(morceaux) {
+    var out = '';
+    morceaux.forEach(function (m) {
+      if (!out) { out = m; return; }
+      var colle = /-$/.test(out) || /^-/.test(m) || /^\d{1,3}$/.test(m);
+      out += (colle ? ' ' : ' - ') + m;
+    });
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  // v1.3 — nom d'équipe lu sur la page (minuscules, sans accents) comparé
+  // au nom complet de l'en-tête ; « rst vincennes / rosny ala... » est
+  // reconnu par son début, à condition de ne désigner que cette équipe.
+  function memeEquipe(lu, complet, autre) {
+    if (lu === complet) return true;
+    if (!/(\.\.\.|…)$/.test(lu)) return false;
+    var debut = lu.replace(/(\.\.\.|…)$/, '').trim();
+    if (debut.length < 4 || complet.indexOf(debut) !== 0) return false;
+    return autre.indexOf(debut) !== 0;
   }
 
   // ------------------------------------------------------------------
@@ -197,8 +232,8 @@
       var l = L[i], t = l.t, tn = sansAccents(t).toLowerCase();
       if (/^informations$/i.test(t)) break;
       if (section !== 'changements' && section !== 'banc') {
-        if (tn === nDom) { section = 'xv'; cote = 'dom'; numEnAttente = null; continue; }
-        if (tn === nExt) { section = 'xv'; cote = 'ext'; numEnAttente = null; continue; }
+        if (memeEquipe(tn, nDom, nExt)) { section = 'xv'; cote = 'dom'; numEnAttente = null; continue; }
+        if (memeEquipe(tn, nExt, nDom)) { section = 'xv'; cote = 'ext'; numEnAttente = null; continue; }
       }
       if (/^changements$/i.test(t)) { section = 'changements'; continue; }
       if (/^rempla[çc]ants$/i.test(t)) { section = 'banc'; numEnAttente = null; continue; }
@@ -432,6 +467,7 @@
     rapprocher: rapprocher,
     // exposés pour les tests
     _lignes: lignes, _cleNom: cleNom, _memesNoms: memesNoms, _lireEntete: lireEntete,
+    _memeEquipe: memeEquipe, _recollerPhase: recollerPhase,
     _lireCompositions: lireCompositions, _lireResume: lireResume
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
