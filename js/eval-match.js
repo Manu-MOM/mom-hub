@@ -1,6 +1,20 @@
 /* =====================================================================
  * eval-match.js — Saisie des évals match (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.10 — 13 décembre 2026 — LIEN-STATUT v1
+ *   FAIT FOI Conception-LIEN-STATUT-v1.md (gelé par Manu le 13/12/2026),
+ *   lot unique L1, front seul (aucun SQL, supabase-client inchangé).
+ *   v1.10 : (LS5) etat.liens garde l'objet complet renvoyé par
+ *          get_lien_espace_joueur (jeton, dernière consultation, code),
+ *          plus seulement le jeton ; un seul appel par joueur, comme avant.
+ *          (LS1/LS2) statut affiché dans le bloc « Lien joueur & famille » :
+ *          ⚪ aucun lien · 🟠 lien envoyé, jamais ouvert · 🟢 espace ouvert
+ *          (dernière consultation) ; note si le code est bloqué. Statut du
+ *          moment où la fiche est ouverte (recharger pour actualiser).
+ *          (LS3) message WhatsApp selon le statut, par priorité : avis
+ *          d'abord (inchangé) > 🟢 + éval publiée : « nouvelle éval » >
+ *          🟢 : « ton espace » > 🟠 : message de première fois + rappel du
+ *          code perso. Le lien reste toujours dans le message.
  * Version : v1.9 — 11 décembre 2026 — LIEN-NOMME (retour terrain de Jean, SR-F)
  *   v1.9 : le lien copié porte le nom du joueur en clair (…?t=<jeton>&joueur=
  *          Prenom-NOM, sans accents) pour éviter d'envoyer le lien d'un
@@ -148,7 +162,8 @@
     reperes: {},         // v1.1 : personne_id -> repères (ou null si non suivi)
     blessures: {},       // v1.2 : personne_id -> blessures en cours (D26), ou null si refus
     formBlessure: false, // v1.2 : formulaire « Créer une blessure » ouvert
-    liens: {},           // v1.3 : personne_id -> jeton | null (pas de lien) ; absent = inconnu
+    liens: {},           // v1.10 (LS5) : personne_id -> { token, derniere_consultation, code_defini,
+                         //   code_bloque_jusqua } | null (pas de lien) ; absent = inconnu
     categorieCode: null, // v1.6 : code de la catégorie du match (masquages D44)
     familles: {},        // v1.6 : personne_id -> famille de postes choisie par le coach
     videoBrouillon: null // v1.7 : lien VEO du match tapé mais pas encore enregistré
@@ -166,6 +181,19 @@
   function dateCourte(iso) {
     var s = String(iso || '').slice(0, 10).split('-');
     return s.length === 3 ? s[2] + '/' + s[1] + '/' + s[0] : '';
+  }
+  // v1.10 (LS2) : horodatage en heure de Paris, « 13/12 à 18h59 ».
+  function dateHeureFr(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return '';
+    try {
+      var o = { timeZone: 'Europe/Paris' };
+      var jour = d.toLocaleDateString('fr-FR', { timeZone: o.timeZone, day: '2-digit', month: '2-digit' });
+      var h = d.toLocaleTimeString('fr-FR', { timeZone: o.timeZone, hour: '2-digit', minute: '2-digit' });
+      return jour + ' à ' + h.replace(':', 'h');
+    } catch (_) {
+      return dateCourte(iso);
+    }
   }
   function titreMatch(m) {
     if (!m) return 'Match';
@@ -373,35 +401,57 @@
     var z = $('em-lien-msg');
     if (z) z.innerHTML = texte ? '<div class="' + (ok ? 'ev-ok' : 'ev-erreur') + '">' + esc(texte) + '</div>' : '';
   }
+  // v1.10 (LS2) : statut du lien → { icone, txt }.
+  function statutLien(l) {
+    if (!l || !l.token) return { cle: 'aucun', icone: '⚪', txt: 'Aucun lien pour ce joueur.' };
+    if (!l.derniere_consultation) return { cle: 'jamais', icone: '🟠', txt: 'Lien envoyé, jamais ouvert' };
+    return { cle: 'ouvert', icone: '🟢', txt: 'Espace ouvert · dernière consultation le ' + dateHeureFr(l.derniere_consultation) };
+  }
   function rendreLien(pid) {
     var z = $('em-lien-actions');
     if (!z || etat.choisi !== pid) return;
-    var t = etat.liens[pid];
-    if (t === undefined) { z.innerHTML = '<span class="ev-note">Lien indisponible pour toi.</span>'; return; }
-    z.innerHTML = t
+    var l = etat.liens[pid];
+    if (l === undefined) { z.innerHTML = '<span class="ev-note">Lien indisponible pour toi.</span>'; return; }
+    var st = statutLien(l);
+    var html = '<span class="em-lien-statut" data-statut="' + st.cle + '">' + st.icone + ' ' + esc(st.txt) + '</span>';
+    if (l && l.code_bloque_jusqua) {
+      html += '<span class="ev-note">Code bloqué jusqu’au ' + esc(dateHeureFr(l.code_bloque_jusqua))
+        + ' (trop d’essais) — réinitialisation sur la page Évaluation joueur.</span>';
+    }
+    html += (l && l.token)
       ? '<button type="button" class="ev-btn" data-lien="copier">Copier le lien</button>'
         + '<button type="button" class="ev-btn" data-lien="whatsapp">Envoyer par WhatsApp</button>'
-      : '<span class="ev-note">Aucun lien pour ce joueur.</span>'
-        + '<button type="button" class="ev-btn" data-lien="creer">Créer le lien</button>';
+      : '<button type="button" class="ev-btn" data-lien="creer">Créer le lien</button>';
+    z.innerHTML = html;
   }
   async function afficherLien() {
     var pid = etat.choisi;
     if (!pid || typeof SupabaseHub.getLienEspaceJoueur !== 'function') { var z = $('em-lien'); if (z) z.hidden = true; return; }
     if (Object.prototype.hasOwnProperty.call(etat.liens, pid)) { rendreLien(pid); return; }
     var r = await SupabaseHub.getLienEspaceJoueur(pid);
-    if (r.ok) etat.liens[pid] = (r.data && r.data.token) ? r.data.token : null;
+    if (r.ok) etat.liens[pid] = (r.data && r.data.token) ? r.data : null;
     rendreLien(pid);
   }
+  // v1.10 (LS3) : message selon le statut, par ordre de priorité.
   function texteWhatsApp(j, url) {
     var m = (etat.feuille && etat.feuille.match) || {};
     var e = j.eval;
     var adv = m.adversaire ? ' contre ' + m.adversaire : '';
+    var prenom = j.prenom || '';
     if (e && e.statut === 'publie' && e.auto_eval_requise && !j.auto_eval) {
-      return 'Salut ' + (j.prenom || '') + ', ton coach a évalué ton match' + adv
+      return 'Salut ' + prenom + ', ton coach a évalué ton match' + adv
         + '. Donne d’abord ton avis sur ton match pour découvrir le sien : ' + url;
     }
-    return 'Salut ' + (j.prenom || '') + ', voici ton espace joueur MOM pour suivre tes évaluations : ' + url
-      + ' (lien personnel, à garder pour toi et ta famille).';
+    var st = statutLien(etat.liens[j.personne_id]);
+    if (st.cle === 'ouvert') {
+      if (e && e.statut === 'publie') {
+        return 'Salut ' + prenom + ', nouvelle éval de ton match' + adv
+          + ' disponible dans ton espace joueur MOM : ' + url;
+      }
+      return 'Salut ' + prenom + ', ton espace joueur MOM : ' + url;
+    }
+    return 'Salut ' + prenom + ', voici ton espace joueur MOM pour suivre tes évaluations : ' + url
+      + ' (lien personnel, à garder pour toi et ta famille). À la première ouverture, tu choisiras ton code perso.';
   }
   async function agirLien(action, bouton) {
     var j = joueurChoisi();
@@ -411,15 +461,20 @@
       bouton.disabled = true;
       var r = await SupabaseHub.genererLienEspaceJoueur(j.personne_id);
       if (!r.ok) { bouton.disabled = false; msgLien(r.error); return; }
-      etat.liens[j.personne_id] = r.data && r.data.token ? r.data.token : null;
-      if (!etat.liens[j.personne_id]) delete etat.liens[j.personne_id]; // relire au prochain affichage
+      // v1.10 (LS5) : lien neuf = jamais ouvert, code pas encore choisi (🟠).
+      if (r.data && r.data.token) {
+        etat.liens[j.personne_id] = { token: r.data.token, date_creation: r.data.date_creation,
+          derniere_consultation: null, code_defini: false, code_bloque_jusqua: null };
+      } else {
+        delete etat.liens[j.personne_id]; // relire au prochain affichage
+      }
       await afficherLien();
       msgLien('Lien créé.', true);
       return;
     }
-    var t = etat.liens[j.personne_id];
-    if (!t) return;
-    var url = urlEspace(t, j);
+    var l = etat.liens[j.personne_id];
+    if (!l || !l.token) return;
+    var url = urlEspace(l.token, j);
     if (action === 'whatsapp') {
       window.open('https://wa.me/?text=' + encodeURIComponent(texteWhatsApp(j, url)), '_blank', 'noopener');
       return;
