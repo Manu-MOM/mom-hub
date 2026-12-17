@@ -6,6 +6,16 @@
  *   - 6a/6b/6c-1 : déjà livrés (squelette, navigation, vivier)
  *   - 6c-2/6c-3 : Vue Liste éditable + Popover Picker (CETTE VERSION)
  *
+ * Version : 4.00 — Nom du fichier d'export : date + adversaire (17 déc. 2026)
+ *   v4.00 : NOM-FICHIER-EXPORT (demande Manu 17/12/2026 : nom de fichier
+ *           plus lisible). Le PNG exporté s'appelle désormais
+ *           <AAAA-MM-JJ>-<équipe courte, ex. m16-nat>-vs-<adversaire>.png
+ *           (préfixe/suffixe posés par compo-export.js, NOM-FICHIER-COURT)
+ *           via _slugFichierExport() (data.slug). Adversaire : unique en base,
+ *           sinon texte après « VS » du libellé, sinon libellé (plateau,
+ *           tournoi) ; 40 caractères max. Pas d'évènement → équipe seule.
+ *           Accents retirés. Rendu des images inchangé, pas de SQL.
+ *
  * Version : 3.99 — Banc numéroté en continu (24 nov. 2026)
  *   v3.99 : BANC-CONTINU (FAIT FOI gelé 24/11/2026 ; retour terrain Manu :
  *           retrait du n°17 → banc 16, 18 ; enchaîné dans la conversation du
@@ -8875,6 +8885,37 @@
     return 'ar';
   }
 
+  // v4.00 — NOM-FICHIER-EXPORT (17/12/2026, demande Manu : nom de fichier
+  // lisible, niveau Nat/Reg visible). Slug = AAAA-MM-JJ (date locale de
+  // l'évènement) + équipe en libellé court (« M16 - Nat » → m16-nat, porte le
+  // niveau ; repli nom officiel) + « vs-adversaire ». Adversaire : unique en
+  // base, sinon texte après « VS » dans le libellé de l'évènement (beaucoup de
+  // matchs n'ont pas d'adversaire saisi), sinon libellé de l'évènement
+  // (plateau, tournoi). Morceau adversaire limité à 40 caractères. Accents
+  // retirés. Compo sans évènement : équipe seule.
+  function _slugFichierExport(evt, adversaire, equipe) {
+    function sl(t) {
+      return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    }
+    function court(t) { return sl(t).slice(0, 40).replace(/-+$/, ''); }
+    var morceaux = [];
+    if (evt && evt.date_debut) {
+      var d = new Date(evt.date_debut);
+      if (!isNaN(d)) {
+        morceaux.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+          '-' + String(d.getDate()).padStart(2, '0'));
+      }
+    }
+    morceaux.push(sl(equipe || 'compo'));
+    var lib = (evt && evt.libelle) ? String(evt.libelle) : '';
+    var mVs = lib.match(/\bvs\b\s*(.+)$/i);
+    if (adversaire) morceaux.push('vs-' + court(adversaire));
+    else if (mVs && mVs[1].trim()) morceaux.push('vs-' + court(mVs[1]));
+    else if (lib) morceaux.push(court(lib));
+    return morceaux.filter(function (m) { return !!m; }).join('-') || 'compo';
+  }
+
   async function _collecterDonneesExport() {
     var ctx = State.evenementEquipeContext;
     var evt = ctx && ctx.evenement ? ctx.evenement : null;
@@ -9078,7 +9119,8 @@
       adversaire: adversaire,
       heure: heure,
       dateExport: new Date().toLocaleDateString('fr-FR'),
-      slug: (titre || 'compo').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+      // v4.00 — NOM-FICHIER-EXPORT : date + adversaire dans le nom du PNG.
+      slug: _slugFichierExport(evt, adversaire, sousTitre || titre),
       titulaires: tit,
       remplacants: rem,
       staff: staff,
