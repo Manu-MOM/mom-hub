@@ -1,6 +1,14 @@
 /*
  * compo-export.js — Export image d'une composition (feuille « document »)
  * ---------------------------------------------------------------------------
+ * NOM-FICHIER-COURT (17/12/2026, demande Manu) : le PNG téléchargé s'appelle
+ * « <AAAA-MM-JJ>-<équipe>-vs-<adversaire>.png » (plus de préfixe
+ * « compo-<version>-<format>- »). Suffixe court seulement hors version MOM
+ * verticale : -entente, -nat, -reg, -photos (omis si l'équipe le porte déjà,
+ * ex. « m16-nat » en version Nat), puis -paysage. Rendu inchangé, sauf
+ * correctif SAISON-DOUBLON : pied de page « SAISON SAISON 2026/2027 » →
+ * « SAISON 2026/2027 » (le libellé en base contient déjà « Saison »).
+ * ---------------------------------------------------------------------------
  * EXPORT-PLACE-LIBRE (24/11/2026, FAIT FOI gelé, D3 inclus ; retour terrain
  * compo XII) : un titulaire { libre: true } (poste du format non pourvu,
  * fourni par compositions-editor v3.97) garde sa case dans les 5 versions —
@@ -261,7 +269,10 @@
   // « SAISON 2025/2026 » en dur. Absente → simplement omise (jamais de valeur
   // inventée) ; plus de « · » orphelin quand le titre est vide.
   function piedDePage(data) {
-    var sais = data.saisonLibelle ? ('SAISON ' + String(data.saisonLibelle).toUpperCase()) : '';
+    // SAISON-DOUBLON (17/12/2026) : le libellé en base vaut déjà « Saison
+    // 2026/2027 » → on retire un « Saison » de tête avant de préfixer.
+    var sais = data.saisonLibelle
+      ? ('SAISON ' + String(data.saisonLibelle).replace(/^\s*saison\s+/i, '').toUpperCase()) : '';
     return [data.titre, sais].filter(Boolean).join(' · ');
   }
 
@@ -1355,7 +1366,17 @@
     overlay.querySelector('.compo-export-dl').addEventListener('click', function () {
       // s'assurer que le rendu est terminé avant l'extraction
       rendre(canvas, data, version, format).then(function () {
-        var nom = 'compo-' + version + '-' + format + '-' + (data.slug || 'mom-hub') + '.png';
+        // NOM-FICHIER-COURT (17/12/2026, demande Manu) : nom court
+        // « <AAAA-MM-JJ>-<équipe>-vs-<adversaire>.png » (slug fourni par
+        // compositions-editor v4.00). Version MOM verticale = nom nu ; les
+        // autres gardent un suffixe court pour ne pas se marcher dessus.
+        var TAG_VERSION = { entente: 'entente', entente_nat: 'nat', entente_reg: 'reg', mom_photos: 'photos' };
+        var base = data.slug || 'compo';
+        var tag = TAG_VERSION[version];
+        // tag déjà porté par l'équipe (« m16-nat » + version Nat) → pas de doublon
+        if (tag && ('-' + base + '-').indexOf('-' + tag + '-') !== -1) tag = '';
+        var suffixe = (tag ? '-' + tag : '') + (format === 'paysage' ? '-paysage' : '');
+        var nom = base + suffixe + '.png';
         canvas.toBlob(function (blob) {
           if (!blob) return;
           var a = document.createElement('a');
