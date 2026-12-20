@@ -25,6 +25,8 @@
     /* v1.3 (20/12/2026, retour de Manu) : deux champs distincts — « Évènement extra-sportif rattaché »
        et « Match rattaché » (exclusifs l'un de l'autre) — et filtre par catégorie sur les matchs
        (catégorie = evenements.categorie_id, sinon celle de l'entente de l'équipe). Remplace l'optgroup v1.2. */
+    /* v1.4 (20/12/2026, retour de Manu) : libellé « Évènement sportif rattaché » ; filtre par catégorie
+       dans la liste des appels (catégorie de l'évènement sportif ; « Vie du club / sans match » sinon). */
     body.auth-pending { visibility: hidden; }
     body.auth-staff .user-action { display: inline-flex; }
     .ap-layout { max-width: 1080px; margin: 0 auto; padding: 24px 24px 60px; position: relative; z-index: 2; }
@@ -130,6 +132,7 @@
       </div>
       <div class="ap-toolbar">
         <button type="button" class="ap-btn ap-btn--primary" id="ap-new">+ Nouvel appel</button>
+        <select id="ap-filtre-cat" class="ap-btn" title="Filtrer par catégorie" style="display:none"></select>   <!-- v1.4 -->
         <span class="ap-count" id="ap-count"></span>
       </div>
       <ul class="ap-list" id="ap-list"></ul>
@@ -149,12 +152,12 @@
             <div class="ap-hint">Facultatif. Le titre, les dates, le descriptif et l'affiche de l'évènement sont montrés aux bénévoles.</div>
           </div>
           <div class="ap-field" id="f-match-wrap">
-            <label for="f-match">Match rattaché</label>
+            <label for="f-match">Évènement sportif rattaché</label>
             <div class="ap-row" style="gap:8px">
               <select id="f-match-cat" style="flex:0 0 170px"><option value="">Toutes catégories</option></select>
               <select id="f-match" style="flex:1;min-width:200px"></select>
             </div>
-            <div class="ap-hint">Facultatif : matchs des 90 prochains jours. Un appel est rattaché soit à un évènement extra-sportif, soit à un match. Les bénévoles voient la date, l'adversaire et le lieu du match.</div>
+            <div class="ap-hint">Facultatif : évènements sportifs (compétitions) des 90 prochains jours. Un appel est rattaché soit à un évènement extra-sportif, soit à un évènement sportif. Les bénévoles voient la date, l'adversaire et le lieu du match.</div>
           </div>
           <div class="ap-field"><label for="f-titre">Titre *</label><input type="text" id="f-titre" maxlength="200" placeholder="Ex. Tenue de la buvette — tournoi M10"></div>
           <div class="ap-row">
@@ -344,22 +347,46 @@
       var premiere = {};
       (pr.data || []).forEach(function (p) { if (!premiere[p.appel_id] || p.date < premiere[p.appel_id]) premiere[p.appel_id] = p.date; });
       var nomVie = {}; vies.forEach(function (v) { nomVie[v.id] = v.titre; });
+      var catBrut = {}, catMatch = {};   // v1.4
       var nomMatch = {}, idsMatch = appels.filter(function (a) { return a.evenement_id; }).map(function (a) { return a.evenement_id; });   // v1.1
-      if (idsMatch.length) { var em = await db.from('evenements').select('id,libelle,date_debut').in('id', idsMatch); (em.data || []).forEach(function (e) { nomMatch[e.id] = e.libelle; }); }
+      if (idsMatch.length) { var em = await db.from('evenements').select('id,libelle,date_debut,categorie_id,equipe_id').in('id', idsMatch); (em.data || []).forEach(function (e) { catBrut[e.id] = { categorie_id: e.categorie_id, equipe_id: e.equipe_id }; nomMatch[e.id] = e.libelle; }); }
       $('ap-count').textContent = appels.length + ' appel(s)';
+      if (idsMatch.length) {   // v1.4 : catégorie de chaque évènement sportif (évènement, sinon entente de l'équipe)
+        var rc = await Promise.all([db.from('categories').select('id,code,ordre_tri'), db.from('equipes').select('id,entente_id'), db.from('ententes').select('id,categorie_id')]);
+        var cc = {}, eqx = {}, enx = {};
+        (rc[0].data || []).forEach(function (c) { cc[c.id] = c; }); (rc[1].data || []).forEach(function (x) { eqx[x.id] = x.entente_id; }); (rc[2].data || []).forEach(function (x) { enx[x.id] = x.categorie_id; });
+        Object.keys(catBrut).forEach(function (id) { var b = catBrut[id]; catMatch[id] = cc[b.categorie_id || enx[eqx[b.equipe_id]]] || null; });
+      }
       $('ap-list').innerHTML = appels.length ? appels.map(function (a) {
         var meta = [];
         if (a.vie_evenement_id && nomVie[a.vie_evenement_id]) meta.push('🎪 ' + esc(nomVie[a.vie_evenement_id]));
-        if (a.evenement_id) meta.push('🏉 ' + esc(nomMatch[a.evenement_id] || 'Match'));   // v1.1
+        if (a.evenement_id) meta.push('🏉 ' + esc(nomMatch[a.evenement_id] || 'Évènement sportif') + (catMatch[a.evenement_id] ? ' · ' + esc(catMatch[a.evenement_id].code) : ''));   // v1.1 / v1.4
         if (premiere[a.id]) meta.push('1re plage : ' + esc(dateCourte(premiere[a.id])));
         if (a.date_limite) meta.push('réponse avant le ' + esc(dateCourte(a.date_limite)));
         return '<li class="ap-item" data-id="' + esc(a.id) + '"><div class="ap-item-main"><span class="ap-item-titre">' + esc(a.titre) + '</span>'
           + '<span class="ap-item-meta">' + (meta.join(' · ') || 'Aucune plage pour l\'instant') + '</span></div>'
           + '<span class="ap-pill ap-pill--' + esc(a.statut) + '">' + ({ ouvert: 'Ouvert', confirme: 'Confirmé', annule: 'Annulé' }[a.statut] || esc(a.statut)) + '</span></li>';
       }).join('') : '<li class="ap-empty">Aucun appel pour le moment. Créez le premier avec « + Nouvel appel ».</li>';
-      if (!gestionComplete && !appels.length) $('ap-list').innerHTML = '<li class="ap-empty">Aucun appel pour vos catégories. Ouvrez un match dans « Évènements », puis « 🙋 Bénévoles ».</li>';   // v1.1
+      // v1.4 : filtre par catégorie (valeur conservée d'un affichage à l'autre)
+      var catDe = {}, presentes = {};
+      appels.forEach(function (a) { var c = a.evenement_id && catMatch[a.evenement_id]; catDe[a.id] = c ? c.id : '_'; if (c) presentes[c.id] = c; else presentes._ = { id: '_', code: 'Vie du club / sans évènement sportif', ordre_tri: 9999 }; });
+      var fsel = $('ap-filtre-cat'), garde = fsel.value;
+      var opts = Object.keys(presentes).map(function (k) { return presentes[k]; }).sort(function (x, y) { return (x.ordre_tri || 0) - (y.ordre_tri || 0); });
+      fsel.innerHTML = '<option value="">Toutes catégories</option>' + opts.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.code) + '</option>'; }).join('');
+      fsel.style.display = opts.length > 1 ? '' : 'none';
+      if (garde && presentes[garde]) fsel.value = garde;
+      document.querySelectorAll('#ap-list .ap-item').forEach(function (li) { li.setAttribute('data-cat', catDe[li.getAttribute('data-id')] || '_'); });
+      filtrerListe();
+      if (!gestionComplete && !appels.length) $('ap-list').innerHTML = '<li class="ap-empty">Aucun appel pour vos catégories. Ouvrez un évènement dans « Évènements sportifs », puis « 🙋 Bénévoles ».</li>';   // v1.1
     }
     $('ap-list').addEventListener('click', function (e) { var li = e.target.closest('.ap-item'); if (li) ouvrir(li.getAttribute('data-id')); });
+    function filtrerListe() {   // v1.4
+      var f = $('ap-filtre-cat').value, n = 0;
+      document.querySelectorAll('#ap-list .ap-item').forEach(function (li) { var ok = !f || li.getAttribute('data-cat') === f; li.style.display = ok ? '' : 'none'; if (ok) n++; });
+      var total = document.querySelectorAll('#ap-list .ap-item').length;
+      $('ap-count').textContent = (f ? n + ' / ' : '') + total + ' appel(s)';
+    }
+    $('ap-filtre-cat').addEventListener('change', filtrerListe);
     $('ap-back').addEventListener('click', function () { erreur(''); afficherListe(); });
     $('ap-new').addEventListener('click', function () { nouvelAppel(null); });
 
