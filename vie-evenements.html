@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Évènements extra-sportifs · MOM Hub</title>
+  <link rel="icon" type="image/png" href="assets/logo-m2m.png">
+  <meta name="description" content="Vie du club — registre des évènements extra-sportifs (MOM Hub, admin et bureau)." />
+
+  <link rel="stylesheet" href="css/hub.css">
+
+  <style>
+    /* APPELS-BENEVOLES · L1 — vie-evenements.html v1.0 (20/12/2026)
+       FAIT FOI Conception-APPELS-BENEVOLES-v1.md (gelé 20/12/2026), §5.
+       Table vie_evenements + espace de stockage vie-affiches (sql_295).
+       Habillage calqué sur admin-sites.html (tokens css/hub.css), namespace `ve-`.
+       Page autonome (HTML + JS en un seul fichier) : aucun fichier partagé modifié. */
+
+    body.auth-pending { visibility: hidden; }
+    /* Bureau non admin : révéler les boutons du profil (même règle locale que dashboard.html). */
+    body.auth-staff .user-action { display: inline-flex; }
+
+    .ve-layout { max-width: 1080px; margin: 0 auto; padding: 24px 24px 48px; position: relative; z-index: 2; }
+    .ve-badge { display: inline-block; padding: 6px 14px; border-radius: 999px; background: var(--paper-warm, #f1ece1);
+      color: var(--ink, #222); font-size: 13px; margin-bottom: 14px; }
+    .ve-head h2 { margin: 0 0 4px; font-size: 22px; }
+    .ve-head p { margin: 0; font-size: 13px; color: var(--ink-mute); }
+
+    .ve-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 16px 0 6px; }
+    .ve-count { font-size: 12px; color: var(--ink-mute); margin-left: auto; }
+    .ve-seg { display: inline-flex; border: 1px solid var(--paper-warm, #d9d2c4); border-radius: 6px; overflow: hidden; }
+    .ve-seg button { border: 0; background: #fff; padding: 8px 14px; font-size: 13px; cursor: pointer; color: var(--ink, #222); }
+    .ve-seg button.is-on { background: var(--vert-essai, #2D7D46); color: #fff; }
+
+    .ve-error { display: none; margin: 14px 0; padding: 14px 16px; border: 1px solid var(--rouge-blesse, #c0392b);
+      border-radius: 8px; background: var(--paper-warm, #faf6ef); color: var(--ink, #222); font-size: 14px; }
+
+    .ve-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+    .ve-item { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--paper-warm, #ece6da);
+      border-radius: 10px; background: #fff; cursor: pointer; transition: background .12s ease, border-color .12s ease; }
+    .ve-item:hover { background: var(--paper-warm, #faf6ef); border-color: var(--vert-essai, #2D7D46); }
+    .ve-item--annule { opacity: .6; }
+    .ve-date { flex: 0 0 auto; min-width: 64px; text-align: center; line-height: 1.1; padding: 6px 8px; border-radius: 8px;
+      background: var(--feedback-success-bg, #e7f3ec); color: var(--feedback-success-fg, #2D7D46); }
+    .ve-date b { display: block; font-size: 20px; }
+    .ve-date span { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+    .ve-item-main { flex: 1; min-width: 0; line-height: 1.35; }
+    .ve-item-titre { display: block; font-size: 15px; font-weight: 600; color: var(--ink, #222); }
+    .ve-item-meta { display: block; font-size: 12px; color: var(--ink-mute); margin-top: 2px; }
+    .ve-pill { font-size: 10px; padding: 2px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
+    .ve-pill--annule { background: #fdecea; color: var(--rouge-blesse, #c0392b); }
+    .ve-pill--affiche { background: var(--paper-warm, #f1ece1); color: var(--ink-mute); }
+    .ve-empty { font-size: 13px; color: var(--ink-mute); font-style: italic; padding: 24px 4px; }
+
+    .ve-btn { border: 1px solid var(--paper-warm, #d9d2c4); background: #fff; border-radius: 6px; padding: 8px 14px;
+      font-size: 13px; cursor: pointer; color: var(--ink, #222); }
+    .ve-btn:hover:not(:disabled) { background: var(--paper-warm, #f1ece1); }
+    .ve-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .ve-btn--primary { background: var(--vert-essai, #2D7D46); color: #fff; border-color: var(--vert-essai, #2D7D46); }
+    .ve-btn--primary:hover:not(:disabled) { filter: brightness(.95); background: var(--vert-essai, #2D7D46); }
+    .ve-btn--danger { color: var(--rouge-blesse, #c0392b); border-color: var(--rouge-blesse, #c0392b); }
+
+    .ve-modal { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(20,18,14,.45); padding: 24px; overflow-y: auto; }
+    .ve-modal.is-open { display: block; }
+    .ve-modal-card { max-width: 640px; margin: 24px auto; background: #fff; border-radius: 12px;
+      border: 1px solid var(--paper-warm, #ece6da); box-shadow: 0 18px 50px rgba(0,0,0,.25); }
+    .ve-modal-head { padding: 16px 20px; border-bottom: 1px solid var(--paper-warm, #ece6da);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .ve-modal-title { font-size: 16px; font-weight: 700; margin: 0; }
+    .ve-modal-body { padding: 16px 20px; }
+    .ve-modal-foot { padding: 14px 20px; border-top: 1px solid var(--paper-warm, #ece6da);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ve-modal-foot__right { display: flex; gap: 10px; margin-left: auto; }
+    .ve-modal-error { display: none; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--rouge-blesse, #c0392b);
+      border-radius: 6px; background: var(--paper-warm, #faf6ef); color: var(--ink, #222); font-size: 13px; }
+
+    .ve-field { margin-bottom: 12px; }
+    .ve-field > label { display: block; font-size: 12px; color: var(--ink-mute); margin-bottom: 4px; }
+    .ve-field input[type="text"], .ve-field input[type="date"], .ve-field select, .ve-field textarea {
+      width: 100%; box-sizing: border-box; font-size: 14px; padding: 8px 10px; border: 1px solid var(--paper-warm, #d9d2c4);
+      border-radius: 6px; background: #fff; color: var(--ink, #222); font-family: inherit; }
+    .ve-field textarea { min-height: 80px; resize: vertical; }
+    .ve-field-hint { font-size: 11px; color: var(--ink-mute); margin-top: 3px; }
+    .ve-field-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .ve-field-row > .ve-field { flex: 1; min-width: 150px; }
+    .ve-interne { border-top: 1px dashed var(--paper-warm, #d9d2c4); padding-top: 12px; margin-top: 4px; }
+    .ve-warn { font-size: 12px; color: #92400E; background: #FFFBEB; border: 1px solid #F59E0B; border-radius: 6px; padding: 8px 10px; margin-top: 6px; }
+    .ve-affiche-actuelle { font-size: 13px; margin: 4px 0 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .ve-affiche-actuelle img { max-height: 90px; border-radius: 6px; border: 1px solid var(--paper-warm, #ece6da); }
+  </style>
+</head>
+<body class="auth-pending">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo"><img src="assets/logo-m2m.png" alt="MOM Rugby"></div>
+      <div class="brand-text">
+        <h1>MOM Hub</h1>
+        <p>Mutzig Ovalie Molsheim</p>
+      </div>
+    </div>
+
+    <div class="season-pill">SAISON …</div>
+
+    <nav class="main-nav hub-nav" data-hub-nav="carrefour-portail"></nav>
+
+    <div class="icon-row"></div>
+
+    <div class="user-profile">
+      <div class="avatar">EJ</div>
+      <div class="user-info">
+        <div class="user-name">Emmanuel Jung</div>
+        <div class="user-role">Administrateur</div>
+      </div>
+      <a href="./" class="user-action" title="Retour au portail" aria-label="Retour au portail">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12 12 3l9 9"/><path d="M5 10v10h14V10"/></svg>
+      </a>
+      <button type="button" class="user-action" id="btn-signout" title="Se déconnecter" aria-label="Se déconnecter">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <script src="js/hub-nav.js"></script>
+
+  <main class="ve-layout">
+    <div class="ve-badge">🎪 Vie du club</div>
+
+    <div class="ve-head">
+      <h2>Évènements extra-sportifs</h2>
+      <p>Stands, soirées, tournois, présentations du club… Le registre des évènements hors du cadre sportif.</p>
+    </div>
+
+    <div class="ve-toolbar">
+      <button type="button" class="ve-btn ve-btn--primary" id="ve-new">+ Nouvel évènement</button>
+      <div class="ve-seg" role="group" aria-label="Période">
+        <button type="button" id="ve-f-avenir" class="is-on">À venir</button>
+        <button type="button" id="ve-f-passes">Passés</button>
+      </div>
+      <span class="ve-count" id="ve-count"></span>
+    </div>
+
+    <div class="ve-error" id="ve-error"></div>
+    <ul class="ve-list" id="ve-list"></ul>
+  </main>
+
+  <!-- Modale création / édition -->
+  <div class="ve-modal" id="ve-modal" role="dialog" aria-modal="true" aria-labelledby="ve-modal-title">
+    <div class="ve-modal-card">
+      <div class="ve-modal-head">
+        <h3 class="ve-modal-title" id="ve-modal-title">Nouvel évènement</h3>
+        <button type="button" class="ve-btn" id="ve-close" aria-label="Fermer">✕</button>
+      </div>
+      <div class="ve-modal-body">
+        <div class="ve-modal-error" id="ve-m-error"></div>
+
+        <div class="ve-field">
+          <label for="ve-titre">Titre *</label>
+          <input type="text" id="ve-titre" autocomplete="off" maxlength="200" placeholder="Ex. Stand du club à la fête de Mutzig">
+        </div>
+        <div class="ve-field-row">
+          <div class="ve-field">
+            <label for="ve-organisateur">Organisé par / partenaire</label>
+            <input type="text" id="ve-organisateur" autocomplete="off">
+          </div>
+          <div class="ve-field">
+            <label for="ve-lieu">Lieu</label>
+            <input type="text" id="ve-lieu" autocomplete="off">
+          </div>
+        </div>
+        <div class="ve-field-row">
+          <div class="ve-field">
+            <label for="ve-date-debut">Date *</label>
+            <input type="date" id="ve-date-debut">
+          </div>
+          <div class="ve-field">
+            <label for="ve-date-fin">Date de fin</label>
+            <input type="date" id="ve-date-fin">
+            <div class="ve-field-hint">Seulement si l'évènement dure plusieurs jours.</div>
+          </div>
+        </div>
+        <div class="ve-field">
+          <label for="ve-description">Descriptif</label>
+          <textarea id="ve-description" placeholder="Ce qui se passe, le programme… (visible des bénévoles invités)"></textarea>
+        </div>
+
+        <div class="ve-field">
+          <label for="ve-affiche">Affiche (image ou PDF, 10 Mo max)</label>
+          <div class="ve-affiche-actuelle" id="ve-affiche-actuelle" style="display:none;"></div>
+          <input type="file" id="ve-affiche" accept="image/png,image/jpeg,image/webp,application/pdf">
+          <div class="ve-warn">L'affiche est publique pour quiconque a son lien. Après retrait, le lien peut rester ouvert environ une heure. Ne joignez jamais de document confidentiel.</div>
+        </div>
+
+        <div class="ve-field" id="ve-statut-wrap" style="display:none;">
+          <label for="ve-statut">Statut</label>
+          <select id="ve-statut">
+            <option value="prevu">Prévu</option>
+            <option value="annule">Annulé</option>
+          </select>
+        </div>
+
+        <div class="ve-interne">
+          <div class="ve-field">
+            <label for="ve-notes">Notes internes</label>
+            <textarea id="ve-notes" placeholder="Jamais visibles des bénévoles."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="ve-modal-foot">
+        <button type="button" class="ve-btn ve-btn--danger" id="ve-delete" style="display:none;">Supprimer</button>
+        <div class="ve-modal-foot__right">
+          <button type="button" class="ve-btn" id="ve-cancel">Annuler</button>
+          <button type="button" class="ve-btn ve-btn--primary" id="ve-save">Enregistrer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/season-pill.js"></script>
+
+  <script>
+  (async function () {
+    'use strict';
+
+    var BUCKET = 'vie-affiches';
+    var MAX_OCTETS = 10485760;
+    var MIMES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+    var COLS = 'id,titre,organisateur,lieu,date_debut,date_fin,description,statut,affiche_nom,affiche_path,notes_internes';
+
+    // ---------- Garde d'accès : admin ou bureau (= RLS vie_evenements) ----------
+    var session = await SupabaseHub.getSession();
+    if (!session) { window.location.replace('login.html'); return; }
+    var roles = [];
+    try { roles = await SupabaseHub.getMyRoles(); } catch (e) { roles = []; }
+    var estAdmin = roles.indexOf('admin') !== -1;
+    var estBureau = roles.indexOf('bureau') !== -1;
+    if (!estAdmin && !estBureau) { window.location.replace('./'); return; }
+
+    document.body.classList.remove('auth-pending');
+    document.body.classList.add('auth-resolved');
+    document.body.classList.add(estAdmin ? 'auth-admin' : 'auth-staff');
+
+    var btnOut = document.getElementById('btn-signout');
+    btnOut.addEventListener('click', async function () { btnOut.disabled = true; await SupabaseHub.signOut(); });
+    SupabaseHub.onAuthChange(function (ev) { if (ev === 'SIGNED_OUT') window.location.replace('login.html'); });
+
+    var db = SupabaseHub.client;
+
+    // ---------- Utilitaires ----------
+    function $(id) { return document.getElementById(id); }
+    function esc(v) {
+      return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function aujourdhui() { return new Date().toLocaleDateString('sv-SE'); } // AAAA-MM-JJ, heure locale
+    var MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+    var MOIS_L = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+    function dateLongue(iso) {
+      if (!iso) return '';
+      var p = iso.split('-'), d = new Date(iso + 'T12:00:00');
+      return JOURS[d.getDay()] + ' ' + parseInt(p[2], 10) + ' ' + MOIS_L[parseInt(p[1], 10) - 1] + ' ' + p[0];
+    }
+    function periode(e) {
+      if (e.date_fin && e.date_fin !== e.date_debut) return 'Du ' + dateLongue(e.date_debut) + ' au ' + dateLongue(e.date_fin);
+      return dateLongue(e.date_debut);
+    }
+    function urlAffiche(path) { return db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl; }
+    function estImage(path) { return /\.(png|jpe?g|webp)$/i.test(path || ''); }
+    function nomFichierSur(nom) {
+      var base = String(nom || 'affiche').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      return base.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-+/g, '-').slice(-80) || 'affiche';
+    }
+    function afficherErreur(el, msg) { el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
+
+    // ---------- État ----------
+    var evenements = [];
+    var filtre = 'avenir';
+    var courant = null;        // évènement en édition (null = création)
+    var retirerAffiche = false;
+    var enCours = false;       // protection double clic
+
+    // ---------- Chargement / rendu ----------
+    async function charger() {
+      afficherErreur($('ve-error'), '');
+      var r = await db.from('vie_evenements').select(COLS).order('date_debut', { ascending: true });
+      if (r.error) {
+        console.error('MOM Hub: vie_evenements', r.error);
+        afficherErreur($('ve-error'), 'Impossible de charger les évènements : ' + r.error.message);
+        evenements = [];
+      } else {
+        evenements = r.data || [];
+      }
+      rendre();
+    }
+
+    function rendre() {
+      var auj = aujourdhui();
+      var liste = evenements.filter(function (e) {
+        var fin = e.date_fin || e.date_debut;
+        return filtre === 'avenir' ? fin >= auj : fin < auj;
+      });
+      if (filtre === 'passes') liste.reverse();
+      var aVenir = evenements.filter(function (e) { return (e.date_fin || e.date_debut) >= auj; }).length;
+      $('ve-count').textContent = aVenir + ' à venir · ' + (evenements.length - aVenir) + ' passé(s)';
+
+      var ul = $('ve-list');
+      if (!liste.length) {
+        ul.innerHTML = '<li class="ve-empty">' + (filtre === 'avenir'
+          ? 'Aucun évènement à venir. Créez le premier avec « + Nouvel évènement ».'
+          : 'Aucun évènement passé.') + '</li>';
+        return;
+      }
+      ul.innerHTML = liste.map(function (e) {
+        var p = e.date_debut.split('-');
+        var meta = [e.organisateur, e.lieu].filter(Boolean).map(esc).join(' · ');
+        return '<li class="ve-item' + (e.statut === 'annule' ? ' ve-item--annule' : '') + '" data-id="' + esc(e.id) + '" tabindex="0">' +
+          '<div class="ve-date"><b>' + parseInt(p[2], 10) + '</b><span>' + MOIS[parseInt(p[1], 10) - 1] + ' ' + esc(p[0]) + '</span></div>' +
+          '<div class="ve-item-main"><span class="ve-item-titre">' + esc(e.titre) + '</span>' +
+          '<span class="ve-item-meta">' + esc(periode(e)) + (meta ? ' · ' + meta : '') + '</span></div>' +
+          (e.affiche_path ? '<span class="ve-pill ve-pill--affiche">📎 Affiche</span>' : '') +
+          (e.statut === 'annule' ? '<span class="ve-pill ve-pill--annule">Annulé</span>' : '') +
+          '</li>';
+      }).join('');
+    }
+
+    $('ve-list').addEventListener('click', function (ev) {
+      var li = ev.target.closest('.ve-item'); if (!li) return;
+      var e = evenements.find(function (x) { return x.id === li.getAttribute('data-id'); });
+      if (e) ouvrir(e);
+    });
+    $('ve-list').addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter') return;
+      var li = ev.target.closest('.ve-item'); if (li) li.click();
+    });
+    $('ve-f-avenir').addEventListener('click', function () { filtre = 'avenir'; majSeg(); rendre(); });
+    $('ve-f-passes').addEventListener('click', function () { filtre = 'passes'; majSeg(); rendre(); });
+    function majSeg() {
+      $('ve-f-avenir').classList.toggle('is-on', filtre === 'avenir');
+      $('ve-f-passes').classList.toggle('is-on', filtre === 'passes');
+    }
+
+    // ---------- Modale ----------
+    function ouvrir(e) {
+      courant = e || null;
+      retirerAffiche = false;
+      afficherErreur($('ve-m-error'), '');
+      $('ve-modal-title').textContent = e ? 'Modifier l\'évènement' : 'Nouvel évènement';
+      $('ve-titre').value = e ? e.titre : '';
+      $('ve-organisateur').value = e ? (e.organisateur || '') : '';
+      $('ve-lieu').value = e ? (e.lieu || '') : '';
+      $('ve-date-debut').value = e ? e.date_debut : '';
+      $('ve-date-fin').value = e ? (e.date_fin || '') : '';
+      $('ve-description').value = e ? (e.description || '') : '';
+      $('ve-notes').value = e ? (e.notes_internes || '') : '';
+      $('ve-statut').value = e ? e.statut : 'prevu';
+      $('ve-statut-wrap').style.display = e ? 'block' : 'none';
+      $('ve-delete').style.display = e ? 'inline-block' : 'none';
+      $('ve-affiche').value = '';
+      rendreAfficheActuelle();
+      $('ve-modal').classList.add('is-open');
+      $('ve-titre').focus();
+    }
+    function rendreAfficheActuelle() {
+      var box = $('ve-affiche-actuelle');
+      if (!courant || !courant.affiche_path || retirerAffiche) { box.style.display = 'none'; box.innerHTML = ''; return; }
+      var u = urlAffiche(courant.affiche_path);
+      box.innerHTML = (estImage(courant.affiche_path) ? '<img src="' + esc(u) + '" alt="Affiche">' : '') +
+        '<a href="' + esc(u) + '" target="_blank" rel="noopener">📎 ' + esc(courant.affiche_nom || 'Affiche') + '</a>' +
+        '<button type="button" class="ve-btn ve-btn--danger" id="ve-affiche-retirer">Retirer l\'affiche</button>';
+      box.style.display = 'flex';
+      $('ve-affiche-retirer').addEventListener('click', function () { retirerAffiche = true; rendreAfficheActuelle(); });
+    }
+    function fermer() { if (enCours) return; $('ve-modal').classList.remove('is-open'); courant = null; }
+    $('ve-new').addEventListener('click', function () { ouvrir(null); });
+    $('ve-close').addEventListener('click', fermer);
+    $('ve-cancel').addEventListener('click', fermer);
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && $('ve-modal').classList.contains('is-open')) fermer(); });
+
+    function verrouiller(oui) {
+      enCours = oui;
+      ['ve-save', 've-cancel', 've-close', 've-delete'].forEach(function (id) { $(id).disabled = oui; });
+      $('ve-save').textContent = oui ? 'Enregistrement…' : 'Enregistrer';
+    }
+
+    async function televerser(id, fichier) {
+      var path = id + '/' + Date.now() + '-' + nomFichierSur(fichier.name);
+      var up = await db.storage.from(BUCKET).upload(path, fichier, { contentType: fichier.type, upsert: false });
+      if (up.error) throw new Error('Téléversement de l\'affiche impossible : ' + up.error.message);
+      return path;
+    }
+    async function supprimerFichier(path) {
+      if (!path) return;
+      var rm = await db.storage.from(BUCKET).remove([path]);
+      if (rm.error) console.warn('MOM Hub: suppression affiche', path, rm.error); // best effort
+    }
+
+    $('ve-save').addEventListener('click', async function () {
+      if (enCours) return;
+      var errEl = $('ve-m-error');
+      afficherErreur(errEl, '');
+
+      var titre = $('ve-titre').value.trim();
+      var dd = $('ve-date-debut').value;
+      var df = $('ve-date-fin').value || null;
+      if (!titre) { afficherErreur(errEl, 'Le titre est obligatoire.'); return; }
+      if (!dd) { afficherErreur(errEl, 'La date est obligatoire.'); return; }
+      if (df && df < dd) { afficherErreur(errEl, 'La date de fin ne peut pas précéder la date de début.'); return; }
+      if (df === dd) df = null;
+
+      var fichier = $('ve-affiche').files[0] || null;
+      if (fichier) {
+        if (MIMES.indexOf(fichier.type) === -1) { afficherErreur(errEl, 'Format d\'affiche non accepté (PNG, JPEG, WEBP ou PDF).'); return; }
+        if (fichier.size > MAX_OCTETS) { afficherErreur(errEl, 'L\'affiche dépasse 10 Mo.'); return; }
+      }
+
+      var champs = {
+        titre: titre,
+        organisateur: $('ve-organisateur').value.trim() || null,
+        lieu: $('ve-lieu').value.trim() || null,
+        date_debut: dd,
+        date_fin: df,
+        description: $('ve-description').value.trim() || null,
+        notes_internes: $('ve-notes').value.trim() || null
+      };
+      if (courant) champs.statut = $('ve-statut').value;
+
+      verrouiller(true);
+      try {
+        var id, ancienPath = courant ? courant.affiche_path : null;
+        if (courant) {
+          var u = await db.from('vie_evenements').update(champs).eq('id', courant.id).select('id');
+          if (u.error) throw new Error(u.error.message);
+          if (!u.data || !u.data.length) throw new Error('Modification refusée (droits insuffisants ?).');
+          id = courant.id;
+        } else {
+          var ins = await db.from('vie_evenements').insert(champs).select('id').single();
+          if (ins.error) throw new Error(ins.error.message);
+          id = ins.data.id;
+          // Anti-doublon : dès l'insertion réussie, la modale passe en édition de cette ligne.
+          courant = Object.assign({ id: id, statut: 'prevu', affiche_path: null, affiche_nom: null }, champs);
+          $('ve-modal-title').textContent = 'Modifier l\'évènement';
+          $('ve-statut-wrap').style.display = 'block';
+          $('ve-delete').style.display = 'inline-block';
+        }
+
+        if (fichier) {
+          var path = await televerser(id, fichier);
+          var a = await db.from('vie_evenements').update({ affiche_path: path, affiche_nom: fichier.name }).eq('id', id);
+          if (a.error) { await supprimerFichier(path); throw new Error('Évènement enregistré, mais l\'affiche n\'a pas pu être rattachée : ' + a.error.message); }
+          if (ancienPath) await supprimerFichier(ancienPath);
+        } else if (retirerAffiche && ancienPath) {
+          var r = await db.from('vie_evenements').update({ affiche_path: null, affiche_nom: null }).eq('id', id);
+          if (r.error) throw new Error('Retrait de l\'affiche impossible : ' + r.error.message);
+          await supprimerFichier(ancienPath);
+        }
+
+        verrouiller(false);
+        fermer();
+        await charger();
+      } catch (e) {
+        console.error('MOM Hub: enregistrement vie_evenements', e);
+        afficherErreur(errEl, e.message || 'Erreur lors de l\'enregistrement.');
+        verrouiller(false);
+        // Si l'évènement a été créé avant l'échec (affiche), la modale est déjà en
+        // édition (courant renseigné) : la liste est rechargée en arrière-plan.
+        if (courant) charger();
+      }
+    });
+
+    $('ve-delete').addEventListener('click', async function () {
+      if (enCours || !courant) return;
+      if (!window.confirm('Supprimer définitivement « ' + courant.titre + ' » ? Cette action est irréversible.')) return;
+      verrouiller(true);
+      var path = courant.affiche_path;
+      var d = await db.from('vie_evenements').delete().eq('id', courant.id).select('id');
+      if (d.error || !d.data || !d.data.length) {
+        verrouiller(false);
+        var m = d.error ? d.error.message : 'droits insuffisants ?';
+        if (d.error && d.error.code === '23503') m = 'des appels à bénévoles sont rattachés à cet évènement. Annulez-le plutôt.';
+        afficherErreur($('ve-m-error'), 'Suppression impossible : ' + m);
+        return;
+      }
+      await supprimerFichier(path);
+      verrouiller(false);
+      fermer();
+      await charger();
+    });
+
+    await charger();
+  })();
+  </script>
+</body>
+</html>
