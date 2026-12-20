@@ -19,6 +19,9 @@
        réels = RLS + _appel_peut_gerer sql_298), invitables selon l'appelant (appel_invitables),
        lien collectif + texte à copier (SportEasy / groupes WhatsApp), répondants via lien collectif
        dans le suivi et la liste des accords (A8). */
+    /* v1.2 (20/12/2026, retour de Manu : « l'appel ne peut pas se faire pour un évènement sportif ») :
+       le menu de rattachement propose aussi les matchs à venir (90 jours) pour l'admin et le bureau ;
+       un match qui a déjà son appel ouvre cet appel au lieu d'en créer un second. Ajouts seuls. */
     body.auth-pending { visibility: hidden; }
     body.auth-staff .user-action { display: inline-flex; }
     .ap-layout { max-width: 1080px; margin: 0 auto; padding: 24px 24px 60px; position: relative; z-index: 2; }
@@ -288,11 +291,18 @@
     function rpcErr(r) { if (r.error) throw new Error(r.error.message); return r.data; }
 
     // ---------- État ----------
+    var matchs = [];   // v1.2 : matchs à venir proposés au rattachement
     var vies = [], invitables = null, courantId = null, T = null, modeDiff = 'demande';
 
     async function chargerVies() {
       var r = await db.from('vie_evenements').select('id,titre,date_debut,date_fin,statut').order('date_debut', { ascending: true });
       vies = r.error ? [] : (r.data || []);
+      if (gestionComplete) {   // v1.2
+        var lim = new Date(Date.now() + 90 * 864e5).toISOString();
+        var rm = await db.from('evenements').select('id,libelle,date_debut').eq('type_evenement', 'competition').neq('etat', 'annule')
+          .gte('date_debut', new Date().toISOString()).lte('date_debut', lim).order('date_debut', { ascending: true }).limit(300);
+        matchs = rm.error ? [] : (rm.data || []);
+      }
     }
     async function chargerInvitables() {
       if (invitables) return invitables;
@@ -341,6 +351,9 @@
         return '<option value="' + esc(v.id) + '">' + esc(dateCourte(v.date_debut) + ' — ' + v.titre + (v.statut === 'annule' ? ' (annulé)' : '')) + '</option>';
       }).join('');
       $('f-evt').innerHTML = opts;
+      if (matchs.length) $('f-evt').innerHTML += '<optgroup label="Matchs à venir (90 jours)">' + matchs.map(function (m) {   // v1.2
+        return '<option value="M:' + esc(m.id) + '">🏉 ' + esc(new Date(m.date_debut).toLocaleDateString('fr-FR') + ' — ' + m.libelle) + '</option>';
+      }).join('') + '</optgroup>';
       $('f-evt').value = a && a.vie_evenement_id ? a.vie_evenement_id : '';
       var staff = (invitables || []).filter(function (p) { return p.groupe === 'staff'; });
       var resp = a && a.responsable_id;
@@ -380,6 +393,11 @@
       majContexte();   // v1.1
     }
 
+    $('f-evt').addEventListener('change', function () {   // v1.2 : titre prérempli pour un match
+      var v = $('f-evt').value; if (courantId || v.indexOf('M:') !== 0) return;
+      var m = matchs.find(function (x) { return 'M:' + x.id === v; });
+      if (m && (!$('f-titre').value.trim() || /^Bénévoles — /.test($('f-titre').value))) $('f-titre').value = 'Bénévoles — ' + m.libelle;
+    });
     $('f-evt').addEventListener('change', function () {
       if (courantId || $('f-titre').value.trim()) return;
       var v = vies.find(function (x) { return x.id === $('f-evt').value; });
@@ -503,6 +521,14 @@
           statut: $('f-statut').value,
           notes_internes: $('f-notes').value.trim() || null
         };
+        var vSel = $('f-evt').value;   // v1.2 : match choisi dans le menu
+        if (!courantId && vSel.indexOf('M:') === 0) {
+          var mid = vSel.slice(2);
+          var exm = await db.from('appels').select('id').eq('evenement_id', mid).limit(1);
+          if (!exm.error && exm.data && exm.data.length) { await ouvrir(exm.data[0].id); info('Ce match a déjà son appel : le voici.'); return; }
+          matchEnCours = { id: mid }; champs.vie_evenement_id = null;
+        }
+        if (courantId && vSel.indexOf('M:') === 0) { champs.vie_evenement_id = null; champs.evenement_id = vSel.slice(2); }   // v1.2 : rattachement ajouté après coup
         if (!courantId && matchEnCours) { champs.evenement_id = matchEnCours.id; champs.vie_evenement_id = null; }   // v1.1
         if (T && T.evenement_sportif) delete champs.vie_evenement_id;                                                  // v1.1
         if (courantId) {
