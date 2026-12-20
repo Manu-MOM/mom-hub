@@ -119,13 +119,19 @@
  * par la barre d'onglets de js/espace-salarie.js. Seule la table THEMES
  * change ; aucun comportement du module ne change. Le module reste INTERDIT.
  *
+ * HUB-NAV v1.12 — renommage « Évènements » → « Évènements sportifs » (20/12/2026,
+ * chantier APPELS-BENEVOLES : distinguer les matchs/entraînements de la section
+ * « Vie du club »). Sous DÉROGATION EXPLICITE de Manu (« je te donne la
+ * dérogation », 20/12/2026). Seul un libellé de la table THEMES change ; aucun
+ * comportement du module ne change. Le module reste INTERDIT.
+ *
  * INVARIANTS : aucun SQL ; hub-agenda.js / hub-agenda.css intacts ;
  * échec silencieux = liens filtrés masqués.
  */
 (function () {
   'use strict';
 
-  var VERSION = '1.11';
+  var VERSION = '1.12';
 
   /* ------------------------------------------------------------------ *
    * TRONC COMMUN — présent en tête de chaque nav (lexique unifié).
@@ -205,7 +211,7 @@
       liens: tronc().concat([
         { label: 'Effectif', href: 'joueurs.html' },
         { label: 'Compositions', href: 'mes-compos.html' },
-        { label: 'Évènements', href: 'evenements.html' },
+        { label: 'Évènements sportifs', href: 'evenements.html' },
         { label: 'Statistiques', href: 'pilotage-categorie.html' },
         { label: 'Agenda des évènements', href: 'equipe-agenda.html' }
       ])
