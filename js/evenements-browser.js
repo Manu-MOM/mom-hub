@@ -21,6 +21,12 @@
  *   - SupabaseHub v1.10+ (RPC événements C9 : sql/29)
  *   - DOM : voir evenements.html (zone #evt-list, KPIs, filtres, sidebar, modales)
  *
+ * Version : 1.65 — APPELS-BENEVOLES L3 : bouton « 🙋 Bénévoles » dans la fiche (20 décembre 2026)
+ *   v1.65 : Avenant A gelé par Manu (Conception-APPELS-BENEVOLES-v1.md §10, A6).
+ *          Bloc (9) ACTIONS de la fiche : bouton « 🙋 Bénévoles » (évènement
+ *          modifiable) → appels.html?evenement=<id> (ouvre l'appel du match ou
+ *          en prépare un). Droits réels côté base (sql_298). AJOUT SEUL :
+ *          renderSuiviSection et bindSuiviActions intacts.
  * Version : 1.64 — EVT-PASSES-TOUTE-SAISON : bouton « Voir toute la saison » (17 novembre 2026)
  *   v1.64 : demande de Manu (17/11/2026, traitée dans la conversation
  *          EVAL-JOUEUR, écart de gouvernance tracé au STATE). Les passés
@@ -4158,6 +4164,8 @@
       // automatique). Le lien réel est construit au clic (handler ci-dessous)
       // selon la règle domicile/extérieur/null.
       html += '<button type="button" class="evt-btn" data-action="reserver-logistique-from-fiche" data-event-id="' + escHtml(evt.id) + '">🚌 Réserver pour cet évènement</button>';
+      // v1.65 — APPELS-BENEVOLES L3 : appel à bénévoles pour ce match (conducteurs, bar…).
+      html += '<button type="button" class="evt-btn" data-action="appel-benevoles-from-fiche" data-event-id="' + escHtml(evt.id) + '">🙋 Bénévoles</button>';
       html += '<div class="evt-fiche-actions-spacer"></div>';
       html += '<button type="button" class="evt-btn evt-btn-danger" data-action="cancel-from-fiche" data-event-id="' + escHtml(evt.id) + '">🗑 Supprimer</button>';
     } else if (evt.etat === 'annule') {
@@ -4640,6 +4648,13 @@
       btn.addEventListener('click', function () {
         const id = this.getAttribute('data-event-id');
         if (id) reserverLogistiquePourEvenement(id);
+      });
+    });
+    // v1.65 — APPELS-BENEVOLES L3 : ouvre la page des appels sur ce match.
+    document.querySelectorAll('[data-action="appel-benevoles-from-fiche"]').forEach(btn => {
+      btn.addEventListener('click', function () {
+        const id = this.getAttribute('data-event-id');
+        if (id) window.location.href = 'appels.html?evenement=' + encodeURIComponent(id);
       });
     });
     // ── PRÉSERVÉ v1.8+ : SUIVI-COACH-1 Objet A actions de la section
