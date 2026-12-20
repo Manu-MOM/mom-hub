@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Appels à bénévoles · MOM Hub</title>
+  <link rel="icon" type="image/png" href="assets/logo-m2m.png">
+  <meta name="description" content="Vie du club — appels à bénévoles (MOM Hub, admin et bureau)." />
+  <link rel="stylesheet" href="css/hub.css">
+  <style>
+    /* APPELS-BENEVOLES · L2 — appels.html v1.0 (20/12/2026)
+       FAIT FOI Conception-APPELS-BENEVOLES-v1.md (gelé 20/12/2026), D1–D6, §5.
+       Tables appels / appel_plages (RLS admin|bureau) + RPC appel_lister_invitables,
+       appel_definir_invites, appel_regenerer_jeton, appel_tableau (sql_297).
+       Frise de couverture et messages portés de THEO2 (admin.html, onglet Événements).
+       Page autonome (HTML + JS en un seul fichier), namespace `ap-` : aucun fichier partagé modifié. */
+    body.auth-pending { visibility: hidden; }
+    body.auth-staff .user-action { display: inline-flex; }
+    .ap-layout { max-width: 1080px; margin: 0 auto; padding: 24px 24px 60px; position: relative; z-index: 2; }
+    .ap-badge { display: inline-block; padding: 6px 14px; border-radius: 999px; background: var(--paper-warm, #f1ece1); font-size: 13px; margin-bottom: 14px; }
+    .ap-head h2 { margin: 0 0 4px; font-size: 22px; }
+    .ap-head p { margin: 0; font-size: 13px; color: var(--ink-mute); }
+    .ap-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 16px 0 6px; }
+    .ap-count { font-size: 12px; color: var(--ink-mute); margin-left: auto; }
+    .ap-error { display: none; margin: 14px 0; padding: 12px 14px; border: 1px solid var(--rouge-blesse, #c0392b); border-radius: 8px; background: #fdf3f2; font-size: 14px; }
+    .ap-ok { display: none; margin: 10px 0; padding: 10px 14px; border: 1px solid var(--vert-essai, #2D7D46); border-radius: 8px; background: #e7f3ec; font-size: 14px; }
+    .ap-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+    .ap-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--paper-warm, #ece6da); border-radius: 10px; background: #fff; cursor: pointer; }
+    .ap-item:hover { background: var(--paper-warm, #faf6ef); border-color: var(--vert-essai, #2D7D46); }
+    .ap-item-main { flex: 1; min-width: 0; line-height: 1.35; }
+    .ap-item-titre { display: block; font-size: 15px; font-weight: 600; }
+    .ap-item-meta { display: block; font-size: 12px; color: var(--ink-mute); margin-top: 2px; }
+    .ap-pill { font-size: 10px; padding: 2px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
+    .ap-pill--ouvert { background: #e7f3ec; color: #2D7D46; }
+    .ap-pill--confirme { background: #e6effa; color: #146eb4; }
+    .ap-pill--annule { background: #fdecea; color: #c0392b; }
+    .ap-empty { font-size: 13px; color: var(--ink-mute); font-style: italic; padding: 20px 4px; }
+    .ap-btn { border: 1px solid var(--paper-warm, #d9d2c4); background: #fff; border-radius: 6px; padding: 8px 14px; font-size: 13px; cursor: pointer; color: var(--ink, #222); font-family: inherit; }
+    .ap-btn:hover:not(:disabled) { background: var(--paper-warm, #f1ece1); }
+    .ap-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .ap-btn--primary { background: var(--vert-essai, #2D7D46); color: #fff; border-color: var(--vert-essai, #2D7D46); }
+    .ap-btn--primary:hover:not(:disabled) { filter: brightness(.95); background: var(--vert-essai, #2D7D46); }
+    .ap-btn--danger { color: #c0392b; border-color: #c0392b; }
+    .ap-btn--sm { padding: 5px 10px; font-size: 12px; }
+    .ap-btn.is-on { background: var(--vert-essai, #2D7D46); color: #fff; border-color: var(--vert-essai, #2D7D46); }
+    .ap-sec { background: #fff; border: 1px solid var(--paper-warm, #ece6da); border-radius: 12px; margin: 14px 0; }
+    .ap-sec > h3 { margin: 0; padding: 12px 16px; font-size: 15px; border-bottom: 1px solid var(--paper-warm, #ece6da); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ap-sec > h3 small { font-weight: 400; color: var(--ink-mute); font-size: 12px; }
+    .ap-sec-body { padding: 14px 16px; }
+    .ap-field { margin-bottom: 12px; }
+    .ap-field > label { display: block; font-size: 12px; color: var(--ink-mute); margin-bottom: 4px; }
+    .ap-field input, .ap-field select, .ap-field textarea { width: 100%; box-sizing: border-box; font-size: 14px; padding: 8px 10px; border: 1px solid var(--paper-warm, #d9d2c4); border-radius: 6px; background: #fff; font-family: inherit; }
+    .ap-field textarea { min-height: 64px; resize: vertical; }
+    .ap-hint { font-size: 11px; color: var(--ink-mute); margin-top: 3px; }
+    .ap-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .ap-row > .ap-field { flex: 1; min-width: 140px; }
+    .ap-plage { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--paper-warm, #ece6da); border-radius: 8px; margin-bottom: 6px; font-size: 14px; }
+    .ap-plage span { flex: 1; }
+    .ap-inv-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    .ap-inv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; max-height: 360px; overflow-y: auto; border: 1px solid var(--paper-warm, #ece6da); border-radius: 8px; padding: 8px; }
+    .ap-inv-grid label { font-size: 13px; display: flex; gap: 6px; align-items: center; padding: 2px 0; }
+    .ap-inv-grid small { color: var(--ink-mute); }
+    .ap-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+    .ap-chip { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--paper-warm, #f1ece1); }
+    .ap-chip.warn { background: #fdecea; color: #c0392b; }
+    .ap-chip.ok { background: #e7f3ec; color: #2D7D46; }
+    .ap-cov { margin: 8px 0; display: flex; flex-direction: column; gap: 3px; }
+    .ap-cov-r { display: grid; grid-template-columns: 130px 1fr 90px; gap: 8px; align-items: center; font-size: 12px; }
+    .ap-cov-r .w { grid-column: 1 / -1; color: var(--ink-mute); font-size: 11px; margin: -2px 0 4px; }
+    .ap-cov-bar { height: 12px; background: #f3f1ec; border-radius: 6px; overflow: hidden; display: flex; }
+    .ap-cov-bar i { display: block; height: 100%; }
+    .ap-cov-bar i.ok { background: #2D7D46; } .ap-cov-bar i.ko { background: #e0a43a; } .ap-cov-bar i.sn { background: #c9e3d1; }
+    .ap-names { font-size: 13px; line-height: 1.7; }
+    .ap-plage-suivi { border-top: 1px dashed var(--paper-warm, #d9d2c4); padding-top: 10px; margin-top: 10px; }
+    .ap-plage-suivi:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+    .ap-diff { display: flex; flex-direction: column; gap: 4px; }
+    .ap-diff-r { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; padding: 6px 0; border-bottom: 1px solid #f3f1ec; }
+    .ap-diff-r b { flex: 1; min-width: 160px; font-weight: 600; }
+    .ap-diff-r .mute { color: var(--ink-mute); font-size: 12px; }
+    .ap-warn { font-size: 12px; color: #92400E; background: #FFFBEB; border: 1px solid #F59E0B; border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
+    .ap-back { font-size: 13px; color: #146eb4; cursor: pointer; background: none; border: 0; padding: 0; margin-bottom: 8px; font-family: inherit; }
+  </style>
+</head>
+<body class="auth-pending">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo"><img src="assets/logo-m2m.png" alt="MOM Rugby"></div>
+      <div class="brand-text"><h1>MOM Hub</h1><p>Mutzig Ovalie Molsheim</p></div>
+    </div>
+    <div class="season-pill">SAISON …</div>
+    <nav class="main-nav hub-nav" data-hub-nav="carrefour-portail"></nav>
+    <div class="icon-row"></div>
+    <div class="user-profile">
+      <div class="avatar">EJ</div>
+      <div class="user-info"><div class="user-name">Emmanuel Jung</div><div class="user-role">Administrateur</div></div>
+      <a href="./" class="user-action" title="Retour au portail" aria-label="Retour au portail">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12 12 3l9 9"/><path d="M5 10v10h14V10"/></svg>
+      </a>
+      <button type="button" class="user-action" id="btn-signout" title="Se déconnecter" aria-label="Se déconnecter">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      </button>
+    </div>
+  </header>
+  <script src="js/hub-nav.js"></script>
+
+  <main class="ap-layout">
+    <div class="ap-badge">🙋 Vie du club</div>
+    <div class="ap-error" id="ap-error"></div>
+    <div class="ap-ok" id="ap-ok"></div>
+
+    <!-- VUE LISTE -->
+    <section id="vue-liste">
+      <div class="ap-head">
+        <h2>Appels à bénévoles</h2>
+        <p>Solliciter des bénévoles sur des plages horaires (stand, bar, conducteurs…). L'outil prépare les messages ; c'est vous qui envoyez. La confirmation reste manuelle.</p>
+      </div>
+      <div class="ap-toolbar">
+        <button type="button" class="ap-btn ap-btn--primary" id="ap-new">+ Nouvel appel</button>
+        <span class="ap-count" id="ap-count"></span>
+      </div>
+      <ul class="ap-list" id="ap-list"></ul>
+    </section>
+
+    <!-- VUE DÉTAIL -->
+    <section id="vue-detail" style="display:none;">
+      <button type="button" class="ap-back" id="ap-back">← Tous les appels</button>
+      <div class="ap-head"><h2 id="d-titre">Appel</h2><p id="d-sous"></p></div>
+
+      <div class="ap-sec">
+        <h3>1. L'appel <small>Visible des bénévoles, sauf les notes internes</small></h3>
+        <div class="ap-sec-body">
+          <div class="ap-field">
+            <label for="f-evt">Évènement extra-sportif rattaché</label>
+            <select id="f-evt"></select>
+            <div class="ap-hint">Facultatif. Le titre, les dates, le descriptif et l'affiche de l'évènement sont montrés aux bénévoles.</div>
+          </div>
+          <div class="ap-field"><label for="f-titre">Titre *</label><input type="text" id="f-titre" maxlength="200" placeholder="Ex. Tenue de la buvette — tournoi M10"></div>
+          <div class="ap-row">
+            <div class="ap-field"><label for="f-lieu">Lieu</label><input type="text" id="f-lieu" placeholder="Si différent de l'évènement"></div>
+            <div class="ap-field"><label for="f-resp">Responsable sur place</label><select id="f-resp"></select></div>
+          </div>
+          <div class="ap-field"><label for="f-consignes">Consignes</label><textarea id="f-consignes" placeholder="Tenue, rendez-vous, matériel…"></textarea></div>
+          <div class="ap-row">
+            <div class="ap-field"><label for="f-limite">Date limite de réponse</label><input type="date" id="f-limite"></div>
+            <div class="ap-field"><label for="f-statut">Statut</label>
+              <select id="f-statut"><option value="ouvert">Ouvert</option><option value="confirme">Confirmé (réponses closes)</option><option value="annule">Annulé</option></select>
+              <div class="ap-hint">Toujours changé à la main : l'outil ne décide rien.</div></div>
+          </div>
+          <div class="ap-field"><label for="f-notes">Notes internes</label><textarea id="f-notes" placeholder="Jamais visibles des bénévoles."></textarea></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button type="button" class="ap-btn ap-btn--primary" id="f-save">Enregistrer l'appel</button>
+            <button type="button" class="ap-btn ap-btn--danger" id="f-delete">Supprimer l'appel</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="blocs-suite">
+        <div class="ap-sec">
+          <h3>2. Plages horaires <small>Une plage qui passe minuit se saisit avec une date de fin (le lendemain).</small></h3>
+          <div class="ap-sec-body">
+            <div id="pl-liste"></div>
+            <div class="ap-row" style="margin-top:10px">
+              <div class="ap-field"><label for="pl-date">Date *</label><input type="date" id="pl-date"></div>
+              <div class="ap-field"><label for="pl-hd">Début</label><input type="time" id="pl-hd" step="900"></div>
+              <div class="ap-field"><label for="pl-hf">Fin</label><input type="time" id="pl-hf" step="900"></div>
+              <div class="ap-field"><label for="pl-df">Date de fin</label><input type="date" id="pl-df"></div>
+            </div>
+            <div class="ap-row">
+              <div class="ap-field"><label for="pl-lib">Libellé</label><input type="text" id="pl-lib" placeholder="Ex. Montage, Bar, Aller…"></div>
+              <div class="ap-field"><label for="pl-nb">Bénévoles souhaités</label><input type="number" id="pl-nb" min="0" step="1" value="1"><div class="ap-hint">0 = tout le monde.</div></div>
+            </div>
+            <div class="ap-hint" style="margin-bottom:8px">Sans heure de fin, les bénévoles ne pourront pas répondre « certaines heures ».</div>
+            <button type="button" class="ap-btn" id="pl-add">+ Ajouter la plage</button>
+          </div>
+        </div>
+
+        <div class="ap-sec">
+          <h3>3. Invités <small id="inv-count"></small></h3>
+          <div class="ap-sec-body">
+            <div class="ap-hint" style="margin-bottom:8px">Staff, parents et joueurs majeurs (les mineurs ne sont jamais proposés). Retirer un invité efface ses réponses.</div>
+            <div class="ap-inv-tools">
+              <button type="button" class="ap-btn ap-btn--sm" data-q="tous">Tous</button>
+              <button type="button" class="ap-btn ap-btn--sm" data-q="aucun">Aucun</button>
+              <button type="button" class="ap-btn ap-btn--sm" data-q="staff">± Staff</button>
+              <button type="button" class="ap-btn ap-btn--sm" data-q="parent">± Parents</button>
+              <button type="button" class="ap-btn ap-btn--sm" data-q="joueur_majeur">± Joueurs majeurs</button>
+              <select id="inv-cat" class="ap-btn ap-btn--sm"><option value="">± Par catégorie…</option></select>
+              <input type="text" id="inv-search" class="ap-btn ap-btn--sm" placeholder="Rechercher un nom" style="min-width:160px">
+            </div>
+            <div class="ap-inv-grid" id="inv-grid"></div>
+            <div style="margin-top:10px"><button type="button" class="ap-btn ap-btn--primary" id="inv-save">Enregistrer les invités</button></div>
+          </div>
+        </div>
+
+        <div class="ap-sec">
+          <h3>4. Suivi des réponses <button type="button" class="ap-btn ap-btn--sm" id="sv-refresh">↻ Actualiser</button></h3>
+          <div class="ap-sec-body" id="suivi"></div>
+        </div>
+
+        <div class="ap-sec">
+          <h3>5. Diffusion <small>L'outil prépare, vous envoyez.</small></h3>
+          <div class="ap-sec-body">
+            <div class="ap-inv-tools">
+              <button type="button" class="ap-btn ap-btn--sm is-on" id="df-demande">📣 Demande (tous les invités)</button>
+              <button type="button" class="ap-btn ap-btn--sm" id="df-relance">🔔 Relance (réponse incomplète)</button>
+            </div>
+            <div id="diffusion"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/season-pill.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+
+    // ---------- Garde d'accès : admin ou bureau (= RLS + gardes RPC sql_297) ----------
+    var session = await SupabaseHub.getSession();
+    if (!session) { window.location.replace('login.html'); return; }
+    var roles = [];
+    try { roles = await SupabaseHub.getMyRoles(); } catch (e) { roles = []; }
+    var estAdmin = roles.indexOf('admin') !== -1, estBureau = roles.indexOf('bureau') !== -1;
+    if (!estAdmin && !estBureau) { window.location.replace('./'); return; }
+    document.body.classList.remove('auth-pending');
+    document.body.classList.add('auth-resolved');
+    document.body.classList.add(estAdmin ? 'auth-admin' : 'auth-staff');
+    var btnOut = document.getElementById('btn-signout');
+    btnOut.addEventListener('click', async function () { btnOut.disabled = true; await SupabaseHub.signOut(); });
+    SupabaseHub.onAuthChange(function (ev) { if (ev === 'SIGNED_OUT') window.location.replace('login.html'); });
+
+    var db = SupabaseHub.client;
+
+    // ---------- Utilitaires ----------
+    function $(id) { return document.getElementById(id); }
+    function esc(v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    var MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+    var JOURS = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+    var DOWS = ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+    function dateLongue(v) { if (!v) return ''; var p = v.split('-'), d = new Date(v + 'T12:00:00'); return JOURS[d.getDay()] + ' ' + parseInt(p[2],10) + ' ' + MOIS[parseInt(p[1],10)-1] + ' ' + p[0]; }
+    function dateCourte(v) { if (!v) return ''; var p = v.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+    var fmtH = function (h) { return h ? String(h).slice(0,5).replace(':','h') : ''; };
+    var multi = function (c) { return !!(c.date_fin && c.date_fin !== c.date); };
+    function crLabel(c) {
+      if (multi(c)) return dateLongue(c.date) + (c.heure_debut ? ' ' + fmtH(c.heure_debut) : '') + ' → ' + dateLongue(c.date_fin) + (c.heure_fin ? ' ' + fmtH(c.heure_fin) : '') + (c.libelle ? ' (' + c.libelle + ')' : '');
+      var h = c.heure_debut ? fmtH(c.heure_debut) + (c.heure_fin ? '–' + fmtH(c.heure_fin) : '') : '';
+      return dateLongue(c.date) + (h ? ', ' + h : '') + (c.libelle ? ' (' + c.libelle + ')' : '');
+    }
+    function aujourdhui() { return new Date().toLocaleDateString('sv-SE'); }
+    function msg(el, t) { el.innerHTML = t || ''; el.style.display = t ? 'block' : 'none'; }
+    function erreur(t) { msg($('ap-error'), t ? esc(t) : ''); if (t) window.scrollTo(0, 0); }
+    function info(t) { msg($('ap-ok'), t ? esc(t) : ''); if (t) setTimeout(function () { msg($('ap-ok'), ''); }, 3500); }
+    function urlAffiche(path) { return db.storage.from('vie-affiches').getPublicUrl(path).data.publicUrl; }
+    function lienPerso(jeton) { return location.href.split('#')[0].split('?')[0].replace(/appels\.html$/, 'appel.html') + '?t=' + jeton; }
+    function waNumber(tel) {             // 06… → 336… ; +33… → 33… ; sinon '' (pas de bouton)
+      var d = String(tel || '').replace(/[^0-9+]/g, '');
+      if (/^\+33[0-9]{9}$/.test(d)) return d.slice(1);
+      if (/^0[1-9][0-9]{8}$/.test(d)) return '33' + d.slice(1);
+      return '';
+    }
+    function copier(texte, quoi) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(texte).then(function () { info(quoi + ' copié(s).'); }, function () { window.prompt('Copiez :', texte); });
+      } else { window.prompt('Copiez :', texte); }
+    }
+    var verrou = false;                  // protection double clic (toutes les écritures)
+    async function sousVerrou(btn, fn) {
+      if (verrou) return; verrou = true; var t = btn ? btn.textContent : ''; if (btn) { btn.disabled = true; btn.textContent = '…'; }
+      try { await fn(); } catch (e) { console.error('MOM Hub: appels', e); erreur(e.message || String(e)); }
+      finally { verrou = false; if (btn) { btn.disabled = false; btn.textContent = t; } }
+    }
+    function rpcErr(r) { if (r.error) throw new Error(r.error.message); return r.data; }
+
+    // ---------- État ----------
+    var vies = [], invitables = null, courantId = null, T = null, modeDiff = 'demande';
+
+    async function chargerVies() {
+      var r = await db.from('vie_evenements').select('id,titre,date_debut,date_fin,statut').order('date_debut', { ascending: true });
+      vies = r.error ? [] : (r.data || []);
+    }
+    async function chargerInvitables() {
+      if (invitables) return invitables;
+      invitables = rpcErr(await db.rpc('appel_lister_invitables')) || [];
+      return invitables;
+    }
+
+    // ================= LISTE =================
+    async function afficherListe() {
+      courantId = null; T = null;
+      $('vue-detail').style.display = 'none'; $('vue-liste').style.display = 'block';
+      history.replaceState(null, '', location.pathname);
+      var r = await db.from('appels').select('id,titre,statut,date_limite,vie_evenement_id,date_creation').order('date_creation', { ascending: false });
+      if (r.error) { erreur('Impossible de charger les appels : ' + r.error.message); return; }
+      var appels = r.data || [];
+      var pr = await db.from('appel_plages').select('appel_id,date');
+      var premiere = {};
+      (pr.data || []).forEach(function (p) { if (!premiere[p.appel_id] || p.date < premiere[p.appel_id]) premiere[p.appel_id] = p.date; });
+      var nomVie = {}; vies.forEach(function (v) { nomVie[v.id] = v.titre; });
+      $('ap-count').textContent = appels.length + ' appel(s)';
+      $('ap-list').innerHTML = appels.length ? appels.map(function (a) {
+        var meta = [];
+        if (a.vie_evenement_id && nomVie[a.vie_evenement_id]) meta.push('🎪 ' + esc(nomVie[a.vie_evenement_id]));
+        if (premiere[a.id]) meta.push('1re plage : ' + esc(dateCourte(premiere[a.id])));
+        if (a.date_limite) meta.push('réponse avant le ' + esc(dateCourte(a.date_limite)));
+        return '<li class="ap-item" data-id="' + esc(a.id) + '"><div class="ap-item-main"><span class="ap-item-titre">' + esc(a.titre) + '</span>'
+          + '<span class="ap-item-meta">' + (meta.join(' · ') || 'Aucune plage pour l\'instant') + '</span></div>'
+          + '<span class="ap-pill ap-pill--' + esc(a.statut) + '">' + ({ ouvert: 'Ouvert', confirme: 'Confirmé', annule: 'Annulé' }[a.statut] || esc(a.statut)) + '</span></li>';
+      }).join('') : '<li class="ap-empty">Aucun appel pour le moment. Créez le premier avec « + Nouvel appel ».</li>';
+    }
+    $('ap-list').addEventListener('click', function (e) { var li = e.target.closest('.ap-item'); if (li) ouvrir(li.getAttribute('data-id')); });
+    $('ap-back').addEventListener('click', function () { erreur(''); afficherListe(); });
+    $('ap-new').addEventListener('click', function () { nouvelAppel(null); });
+
+    // ================= DÉTAIL =================
+    function remplirSelects(a) {
+      var auj = aujourdhui();
+      var opts = '<option value="">— Aucun (besoin ponctuel) —</option>' + vies.filter(function (v) {
+        return (v.date_fin || v.date_debut) >= auj || (a && a.vie_evenement_id === v.id);
+      }).map(function (v) {
+        return '<option value="' + esc(v.id) + '">' + esc(dateCourte(v.date_debut) + ' — ' + v.titre + (v.statut === 'annule' ? ' (annulé)' : '')) + '</option>';
+      }).join('');
+      $('f-evt').innerHTML = opts;
+      $('f-evt').value = a && a.vie_evenement_id ? a.vie_evenement_id : '';
+      var staff = (invitables || []).filter(function (p) { return p.groupe === 'staff'; });
+      var resp = a && a.responsable_id;
+      var html = '<option value="">— Aucun —</option>' + staff.map(function (p) {
+        return '<option value="' + esc(p.personne_id) + '">' + esc(p.nom + ' ' + p.prenom) + '</option>';
+      }).join('');
+      if (resp && !staff.some(function (p) { return p.personne_id === resp; }) && T && T.responsable) {
+        html += '<option value="' + esc(resp) + '">' + esc(T.responsable.nom + ' ' + T.responsable.prenom) + '</option>';
+      }
+      $('f-resp').innerHTML = html;
+      $('f-resp').value = resp || '';
+    }
+
+    function remplirFormulaire(a) {
+      $('f-titre').value = a ? a.titre : '';
+      $('f-lieu').value = a ? (a.lieu || '') : '';
+      $('f-consignes').value = a ? (a.consignes || '') : '';
+      $('f-limite').value = a ? (a.date_limite || '') : '';
+      $('f-statut').value = a ? a.statut : 'ouvert';
+      $('f-notes').value = a ? (a.notes_internes || '') : '';
+    }
+
+    async function nouvelAppel(vieId) {
+      erreur('');
+      courantId = null; T = null;
+      try { await chargerInvitables(); } catch (e) { erreur('Liste des invitables indisponible : ' + e.message); }
+      $('vue-liste').style.display = 'none'; $('vue-detail').style.display = 'block';
+      $('d-titre').textContent = 'Nouvel appel';
+      $('d-sous').textContent = 'Enregistrez l\'appel pour ajouter ensuite les plages et les invités.';
+      remplirSelects({ vie_evenement_id: vieId });
+      remplirFormulaire(null);
+      var v = vies.find(function (x) { return x.id === vieId; });
+      if (v) $('f-titre').value = 'Bénévoles — ' + v.titre;
+      $('blocs-suite').style.display = 'none';
+      $('f-delete').style.display = 'none';
+    }
+
+    $('f-evt').addEventListener('change', function () {
+      if (courantId || $('f-titre').value.trim()) return;
+      var v = vies.find(function (x) { return x.id === $('f-evt').value; });
+      if (v) $('f-titre').value = 'Bénévoles — ' + v.titre;
+    });
+
+    async function ouvrir(id) {
+      erreur('');
+      courantId = id;
+      try { await chargerInvitables(); } catch (e) { erreur('Liste des invitables indisponible : ' + e.message); }
+      await recharger();
+      $('vue-liste').style.display = 'none'; $('vue-detail').style.display = 'block';
+      history.replaceState(null, '', location.pathname + '?id=' + encodeURIComponent(id));
+    }
+
+    async function recharger() {
+      var r = await db.rpc('appel_tableau', { p_appel: courantId });
+      if (r.error) { erreur('Lecture de l\'appel impossible : ' + r.error.message); return; }
+      if (!r.data) { erreur('Appel introuvable.'); afficherListe(); return; }
+      T = r.data;
+      var a = T.appel;
+      $('d-titre').textContent = a.titre;
+      $('d-sous').textContent = (T.evenement ? '🎪 ' + T.evenement.titre + ' · ' : '') + T.invites.length + ' invité(s) · ' + T.plages.length + ' plage(s)';
+      remplirSelects(a);
+      remplirFormulaire(a);
+      $('blocs-suite').style.display = 'block';
+      $('f-delete').style.display = 'inline-block';
+      rendrePlages(); rendreInvites(); rendreSuivi(); rendreDiffusion();
+    }
+
+    $('f-save').addEventListener('click', function () {
+      sousVerrou($('f-save'), async function () {
+        erreur('');
+        var titre = $('f-titre').value.trim();
+        if (!titre) throw new Error('Le titre est obligatoire.');
+        var champs = {
+          titre: titre,
+          vie_evenement_id: $('f-evt').value || null,
+          lieu: $('f-lieu').value.trim() || null,
+          responsable_id: $('f-resp').value || null,
+          consignes: $('f-consignes').value.trim() || null,
+          date_limite: $('f-limite').value || null,
+          statut: $('f-statut').value,
+          notes_internes: $('f-notes').value.trim() || null
+        };
+        if (courantId) {
+          var u = await db.from('appels').update(champs).eq('id', courantId).select('id');
+          if (u.error) throw new Error(u.error.message);
+          if (!u.data || !u.data.length) throw new Error('Modification refusée.');
+          await recharger(); info('Appel enregistré.');
+        } else {
+          var ins = await db.from('appels').insert(champs).select('id').single();
+          if (ins.error) throw new Error(ins.error.message);
+          courantId = ins.data.id;          // anti-doublon : on bascule tout de suite en édition
+          history.replaceState(null, '', location.pathname + '?id=' + encodeURIComponent(courantId));
+          await recharger(); info('Appel créé. Ajoutez maintenant les plages et les invités.');
+        }
+      });
+    });
+
+    $('f-delete').addEventListener('click', function () {
+      if (!courantId || !window.confirm('Supprimer définitivement cet appel, ses plages, ses invitations et toutes les réponses ? Irréversible.')) return;
+      sousVerrou($('f-delete'), async function () {
+        var d = await db.from('appels').delete().eq('id', courantId).select('id');
+        if (d.error) throw new Error(d.error.message);
+        if (!d.data || !d.data.length) throw new Error('Suppression refusée.');
+        info('Appel supprimé.'); await afficherListe();
+      });
+    });
+
+    // ---------- Plages ----------
+    function nbRep(plageId) { var n = 0; T.invites.forEach(function (i) { if (i.reponses.some(function (r) { return r.plage_id === plageId; })) n++; }); return n; }
+    function rendrePlages() {
+      $('pl-liste').innerHTML = T.plages.length ? T.plages.map(function (c) {
+        return '<div class="ap-plage"><span>📅 ' + esc(crLabel(c)) + ' — <small>' + (c.nb_souhaite === 0 ? 'tout le monde' : c.nb_souhaite + ' souhaité(s)') + '</small></span>'
+          + '<button type="button" class="ap-btn ap-btn--sm ap-btn--danger" data-del="' + esc(c.id) + '">Supprimer</button></div>';
+      }).join('') : '<div class="ap-empty">Aucune plage. Ajoutez-en au moins une.</div>';
+    }
+    $('pl-liste').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-del]'); if (!b) return;
+      var id = b.getAttribute('data-del'), n = nbRep(id);
+      if (!window.confirm(n ? 'Cette plage a déjà ' + n + ' réponse(s), qui seront effacées. Supprimer quand même ?' : 'Supprimer cette plage ?')) return;
+      sousVerrou(b, async function () {
+        var d = await db.from('appel_plages').delete().eq('id', id).select('id');
+        if (d.error) throw new Error(d.error.message);
+        await recharger();
+      });
+    });
+    $('pl-add').addEventListener('click', function () {
+      sousVerrou($('pl-add'), async function () {
+        erreur('');
+        var date = $('pl-date').value, df = $('pl-df').value || null, hd = $('pl-hd').value || null, hf = $('pl-hf').value || null;
+        var nb = parseInt($('pl-nb').value, 10);
+        if (!date) throw new Error('La date de la plage est obligatoire.');
+        if (df === date) df = null;
+        if (df && df < date) throw new Error('La date de fin ne peut pas précéder la date de la plage.');
+        if (hf && !hd) throw new Error('Indiquez l\'heure de début si vous indiquez une heure de fin.');
+        if (hd && hf && !df && hf <= hd) throw new Error('L\'heure de fin précède l\'heure de début : pour une plage qui passe minuit, indiquez la date de fin (le lendemain).');
+        if (isNaN(nb) || nb < 0) nb = 1;
+        var ins = await db.from('appel_plages').insert({ appel_id: courantId, date: date, date_fin: df, heure_debut: hd, heure_fin: hf, libelle: $('pl-lib').value.trim() || null, nb_souhaite: nb }).select('id');
+        if (ins.error) throw new Error(ins.error.message);
+        $('pl-hd').value = ''; $('pl-hf').value = ''; $('pl-df').value = ''; $('pl-lib').value = '';
+        await recharger(); info('Plage ajoutée.');
+      });
+    });
+
+    // ---------- Invités ----------
+    var GROUPE = { staff: 'Staff', parent: 'Parent', joueur_majeur: 'Joueur majeur' };
+    var coche = {};
+    function rendreInvites() {
+      coche = {};
+      var dejaInvites = T.invites.length > 0;
+      (invitables || []).forEach(function (p) {
+        // D1 : par défaut, tous les invitables joignables sont cochés (premier passage seulement)
+        coche[p.personne_id] = dejaInvites ? T.invites.some(function (i) { return i.personne_id === p.personne_id; }) : !!(p.telephone || p.email);
+      });
+      var cats = {}; (invitables || []).forEach(function (p) { if (p.categorie_code) cats[p.categorie_code] = 1; });
+      $('inv-cat').innerHTML = '<option value="">± Par catégorie…</option>' + Object.keys(cats).sort().map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+      dessinerGrille();
+    }
+    function dessinerGrille() {
+      var f = ($('inv-search').value || '').trim().toLowerCase();
+      $('inv-grid').innerHTML = (invitables || []).filter(function (p) {
+        return !f || (p.nom + ' ' + p.prenom).toLowerCase().indexOf(f) >= 0;
+      }).map(function (p) {
+        var joint = p.telephone || p.email;
+        return '<label><input type="checkbox" data-p="' + esc(p.personne_id) + '"' + (coche[p.personne_id] ? ' checked' : '') + '> '
+          + esc(p.nom + ' ' + p.prenom) + ' <small>' + esc(GROUPE[p.groupe] || p.groupe) + (p.categorie_code ? ' · ' + esc(p.categorie_code) : '') + (joint ? '' : ' · ⚠ sans contact') + '</small></label>';
+      }).join('') || '<div class="ap-empty">Aucun résultat.</div>';
+      majCompteur();
+    }
+    function majCompteur() { var n = Object.keys(coche).filter(function (k) { return coche[k]; }).length; $('inv-count').textContent = n + ' sélectionné(s) sur ' + (invitables || []).length + ' · ' + T.invites.length + ' enregistré(s)'; }
+    $('inv-grid').addEventListener('change', function (e) { var c = e.target.closest('[data-p]'); if (c) { coche[c.getAttribute('data-p')] = c.checked; majCompteur(); } });
+    $('inv-search').addEventListener('input', dessinerGrille);
+    function basculer(filtre) {
+      var cible = (invitables || []).filter(filtre);
+      var tousCoches = cible.length && cible.every(function (p) { return coche[p.personne_id]; });
+      cible.forEach(function (p) { coche[p.personne_id] = !tousCoches; });
+      dessinerGrille();
+    }
+    document.querySelectorAll('[data-q]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var q = b.getAttribute('data-q');
+        if (q === 'tous') { (invitables || []).forEach(function (p) { coche[p.personne_id] = true; }); dessinerGrille(); }
+        else if (q === 'aucun') { coche = {}; dessinerGrille(); }
+        else basculer(function (p) { return p.groupe === q; });
+      });
+    });
+    $('inv-cat').addEventListener('change', function () { var c = $('inv-cat').value; if (c) basculer(function (p) { return p.categorie_code === c; }); $('inv-cat').value = ''; });
+    $('inv-save').addEventListener('click', function () {
+      var ids = Object.keys(coche).filter(function (k) { return coche[k]; });
+      var retires = T.invites.filter(function (i) { return ids.indexOf(i.personne_id) < 0 && i.reponses.length; });
+      if (retires.length && !window.confirm(retires.length + ' invité(s) retiré(s) ont déjà répondu (' + retires.map(function (i) { return i.prenom + ' ' + i.nom; }).join(', ') + '). Leurs réponses seront effacées. Continuer ?')) return;
+      sousVerrou($('inv-save'), async function () {
+        var n = rpcErr(await db.rpc('appel_definir_invites', { p_appel: courantId, p_personnes: ids }));
+        await recharger(); info(n + ' invité(s) enregistré(s).');
+      });
+    });
+
+    // ---------- Suivi : frise de couverture + listes (porté de THEO2) ----------
+    var tmin = function (t) { var m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+    var minH = function (n) { return String(Math.floor(n / 60)).padStart(2, '0') + 'h' + String(n % 60).padStart(2, '0'); };
+    var dayN = function (d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5) : null; };
+    var crStart = function (c) { var t = tmin(c.heure_debut), d = dayN(c.date); return (t === null || d === null) ? null : d * 1440 + t; };
+    var crEnd = function (c) { var t = tmin(c.heure_fin), d = dayN(c.date_fin || c.date); return (t === null || d === null) ? null : d * 1440 + t; };
+    var aHeures = function (c) { return crStart(c) !== null && crEnd(c) !== null && crEnd(c) > crStart(c); };
+    var isoMin = function (x) { var m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(x || ''); return m ? dayN(m[1]) * 1440 + tmin(m[2]) : null; };
+    var absLbl = function (n, c) { return (multi(c) ? DOWS[new Date(Math.floor(n / 1440) * 864e5).getUTCDay()] + ' ' : '') + minH(n % 1440); };
+    var nomI = function (i) { return (i.prenom + ' ' + i.nom).trim(); };
+    function rep(c, i) { var r = i.reponses.find(function (x) { return x.plage_id === c.id; }); return r || null; }
+    function groupes(c) {
+      var g = { oui: [], si_necessaire: [], partiel: [], non: [], sans: [] };
+      T.invites.forEach(function (i) { var r = rep(c, i); (g[r ? r.reponse : 'sans'] || g.sans).push(i); });
+      return g;
+    }
+    function intervalles(c, i) {
+      var r = rep(c, i), a0 = crStart(c), b0 = crEnd(c);
+      if (!r) return [];
+      if (r.reponse === 'oui') return [{ a: a0, b: b0, soft: false }];
+      if (r.reponse === 'si_necessaire') return [{ a: a0, b: b0, soft: true }];
+      if (r.reponse === 'partiel') return r.dispos.map(function (d) { return { a: Math.max(a0, isoMin(d.debut)), b: Math.min(b0, isoMin(d.fin)), soft: !!d.si_necessaire }; }).filter(function (x) { return x.b > x.a; });
+      return [];
+    }
+    function couverture(c) {
+      if (!aHeures(c)) return null;
+      var a0 = crStart(c), b0 = crEnd(c);
+      var iv = T.invites.map(function (i) { return { i: i, iv: intervalles(c, i) }; });
+      var pts = {}; pts[a0] = 1; pts[b0] = 1;
+      iv.forEach(function (x) { x.iv.forEach(function (k) { pts[k.a] = 1; pts[k.b] = 1; }); });
+      var P = Object.keys(pts).map(Number).sort(function (x, y) { return x - y; }), segs = [];
+      for (var k = 0; k < P.length - 1; k++) {
+        var a = P[k], b = P[k + 1], hard = [], soft = [];
+        iv.forEach(function (x) { var m = x.iv.filter(function (z) { return z.a <= a && z.b >= b; }); if (!m.length) return; (m.some(function (z) { return !z.soft; }) ? hard : soft).push(x.i); });
+        var key = hard.map(function (h) { return h.personne_id; }).join() + '|' + soft.map(function (h) { return h.personne_id; }).join(), last = segs[segs.length - 1];
+        if (last && last.key === key && last.b === a) last.b = b; else segs.push({ a: a, b: b, hard: hard, soft: soft, key: key });
+      }
+      return segs;
+    }
+    function minCouvert(c) { var cov = couverture(c); if (cov) return cov.length ? Math.min.apply(null, cov.map(function (s) { return s.hard.length; })) : 0; return groupes(c).oui.length; }
+    function partielTxt(c, i) { var r = rep(c, i); return r ? r.dispos.map(function (d) { return absLbl(isoMin(d.debut), c) + '–' + absLbl(isoMin(d.fin), c) + (d.si_necessaire ? ' 👍' : ''); }).join(', ') : ''; }
+    function rendreSuivi() {
+      if (!T.plages.length) { $('suivi').innerHTML = '<div class="ap-empty">Ajoutez des plages pour suivre les réponses.</div>'; return; }
+      if (!T.invites.length) { $('suivi').innerHTML = '<div class="ap-empty">Enregistrez des invités pour suivre les réponses.</div>'; return; }
+      var nom = function (l) { return l.length ? l.map(function (i) { return esc(nomI(i)); }).join(', ') : '—'; };
+      $('suivi').innerHTML = T.plages.map(function (c) {
+        var g = groupes(c), want = c.nb_souhaite, tous = !want, tgt = tous ? T.invites.length : want, cov = couverture(c), n = minCouvert(c), manque = tous ? 0 : Math.max(0, want - n);
+        var maxv = Math.max.apply(null, [tgt, 1].concat((cov || []).map(function (s) { return s.hard.length + s.soft.length; })));
+        var covHtml = cov ? '<div class="ap-cov">' + cov.map(function (s) {
+          var h = s.hard.length, so = s.soft.length, ok = tous ? h > 0 : h >= want;
+          var noms = s.hard.map(nomI).concat(s.soft.map(function (x) { return nomI(x) + ' (si nécessaire)'; })).join(', ');
+          return '<div class="ap-cov-r"><span>' + absLbl(s.a, c) + '–' + absLbl(s.b, c) + '</span><span class="ap-cov-bar"><i class="' + (ok ? 'ok' : 'ko') + '" style="width:' + (h / maxv * 100) + '%"></i><i class="sn" style="width:' + (so / maxv * 100) + '%"></i></span>'
+            + '<span class="' + (ok ? '' : 'ap-chip warn') + '">' + h + '/' + tgt + (so ? ' <small>(+' + so + ' 👍)</small>' : '') + '</span><span class="w">' + (noms ? esc(noms) : 'personne') + '</span></div>';
+        }).join('') + '</div>' : '';
+        var part = g.partiel.length ? g.partiel.map(function (i) { return esc(nomI(i)) + ' <small>(' + esc(partielTxt(c, i)) + ')</small>'; }).join(', ') : '—';
+        return '<div class="ap-plage-suivi"><b>📅 ' + esc(crLabel(c)) + '</b>'
+          + '<div class="ap-chips"><span class="ap-chip ' + (manque ? 'warn' : 'ok') + '">' + (tous
+              ? '<strong>' + (g.oui.length + g.si_necessaire.length + g.partiel.length) + '</strong> disponible(s) sur ' + T.invites.length + ' invités — objectif : tout le monde'
+              : '<strong>' + n + '</strong> / ' + want + ' souhaité(s) sur toute la plage' + (manque ? ' — il en manque ' + manque : ' — complet')) + '</span>'
+          + '<span class="ap-chip">🕒 ' + g.partiel.length + ' certaines heures</span><span class="ap-chip">👍 ' + g.si_necessaire.length + ' si nécessaire</span><span class="ap-chip">✘ ' + g.non.length + ' non</span><span class="ap-chip">⏳ ' + g.sans.length + ' sans réponse</span></div>'
+          + covHtml
+          + '<div class="ap-names"><b>✔ Toute la plage :</b> ' + nom(g.oui) + '<br><b>🕒 Certaines heures :</b> ' + part + '<br><b>👍 Toute la plage si nécessaire :</b> ' + nom(g.si_necessaire) + '<br><b>✘ Non :</b> ' + nom(g.non) + '<br><b>⏳ Sans réponse :</b> ' + nom(g.sans) + '</div></div>';
+      }).join('');
+    }
+    $('sv-refresh').addEventListener('click', function () { sousVerrou($('sv-refresh'), recharger); });
+
+    // ---------- Diffusion (D4) ----------
+    function sujet() { return 'MOM — Bénévoles recherchés : ' + T.appel.titre; }
+    function message(i, canal, avecLien) {
+      var a = T.appel, e = T.evenement, relance = modeDiff === 'relance';
+      var lignes = T.plages.map(function (c) { return '  📅 ' + crLabel(c); }).join('\n');
+      var lieu = a.lieu || (e && e.lieu);
+      var resp = T.responsable ? (T.responsable.prenom + ' ' + T.responsable.nom) : '';
+      var intro = relance ? 'Petit rappel : nous attendons votre réponse pour l\'appel suivant.' : 'Le MOM recherche des bénévoles.';
+      var m = 'Bonjour' + (i && i.prenom ? ' ' + i.prenom : '') + ' 👋\n\n' + intro + '\n\n🎪 *' + a.titre + '*'
+        + (e && e.organisateur ? '\nOrganisé par : ' + e.organisateur : '')
+        + (lieu ? '\n📍 ' + lieu : '')
+        + (lignes ? '\n\nPlages horaires :\n' + lignes : '')
+        + (a.consignes ? '\n\nℹ️ ' + a.consignes : '')
+        + (e && e.affiche_path ? '\n\n📎 ' + (/\.pdf$/i.test(e.affiche_path) ? 'Document' : 'Affiche') + ' : ' + urlAffiche(e.affiche_path) : '')
+        + (avecLien ? '\n\nPour répondre (toute la plage, ou seulement certaines heures), un clic suffit :\n👉 ' + lienPerso(i.jeton)
+                    : '\n\nPour répondre, utilisez le lien personnel que vous avez reçu à votre nom.')
+        + (a.date_limite ? '\nRéponse souhaitée avant le ' + dateCourte(a.date_limite) + '.' : '')
+        + '\n\nMerci 💚' + (resp ? '\n' + resp : '');
+      return canal === 'mail' ? m.replace(/\*/g, '') : m;
+    }
+    function destinataires() {
+      if (modeDiff === 'relance') return T.invites.filter(function (i) { return T.plages.some(function (c) { return !rep(c, i); }); });
+      return T.invites;
+    }
+    function rendreDiffusion() {
+      $('df-demande').classList.toggle('is-on', modeDiff === 'demande');
+      $('df-relance').classList.toggle('is-on', modeDiff === 'relance');
+      if (!T.invites.length) { $('diffusion').innerHTML = '<div class="ap-empty">Enregistrez d\'abord les invités.</div>'; return; }
+      var D = destinataires();
+      if (!D.length) { $('diffusion').innerHTML = '<div class="ap-empty">' + (modeDiff === 'relance' ? 'Tout le monde a répondu à toutes les plages 🎉' : 'Aucun destinataire.') + '</div>'; return; }
+      var tels = D.filter(function (i) { return waNumber(i.telephone); }).length, mails = D.filter(function (i) { return i.email; }).length;
+      $('diffusion').innerHTML = (T.appel.statut !== 'ouvert' ? '<div class="ap-warn">L\'appel n\'est pas « Ouvert » : les bénévoles ne peuvent plus répondre.</div>' : '')
+        + '<div class="ap-inv-tools"><button type="button" class="ap-btn ap-btn--sm" data-df="tels">📞 Copier les ' + tels + ' numéro(s)</button>'
+        + '<button type="button" class="ap-btn ap-btn--sm" data-df="bcc"' + (mails ? '' : ' disabled') + '>✉️ Mail groupé en copie cachée (' + mails + ')</button>'
+        + '<button type="button" class="ap-btn ap-btn--sm" data-df="mails"' + (mails ? '' : ' disabled') + '>Copier les adresses</button></div>'
+        + '<div class="ap-hint" style="margin-bottom:6px">Le mail groupé ne contient pas de lien personnel : envoyez les liens à l\'unité (WhatsApp ou mail ci-dessous).</div>'
+        + '<div class="ap-diff">' + D.map(function (i, k) {
+            var wa = waNumber(i.telephone);
+            var vu = i.derniere_consultation ? 'lien ouvert le ' + new Date(i.derniere_consultation).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'lien jamais ouvert';
+            return '<div class="ap-diff-r"><b>' + esc(nomI(i)) + ' <span class="mute">· ' + esc(vu) + '</span></b>'
+              + (wa ? '<button type="button" class="ap-btn ap-btn--sm" data-df="wa" data-k="' + k + '">WhatsApp</button>' : '<span class="mute">pas de téléphone</span>')
+              + (i.email ? '<button type="button" class="ap-btn ap-btn--sm" data-df="mail" data-k="' + k + '">Mail</button>' : '<span class="mute">pas de mail</span>')
+              + '<button type="button" class="ap-btn ap-btn--sm" data-df="msg" data-k="' + k + '">Copier le message</button>'
+              + '<button type="button" class="ap-btn ap-btn--sm" data-df="lien" data-k="' + k + '">Copier le lien</button>'
+              + '<button type="button" class="ap-btn ap-btn--sm" data-df="regen" data-k="' + k + '" title="Le lien actuel cessera de fonctionner">↻ Nouveau lien</button></div>';
+          }).join('') + '</div>';
+      window._apD = D;
+    }
+    $('df-demande').addEventListener('click', function () { modeDiff = 'demande'; rendreDiffusion(); });
+    $('df-relance').addEventListener('click', function () { modeDiff = 'relance'; rendreDiffusion(); });
+    $('diffusion').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-df]'); if (!b) return;
+      var act = b.getAttribute('data-df'), D = window._apD || [], i = D[+b.getAttribute('data-k')];
+      if (act === 'tels') copier(D.map(function (x) { return x.telephone; }).filter(function (t) { return waNumber(t); }).join('\n'), 'Numéros');
+      else if (act === 'mails') copier(D.map(function (x) { return x.email; }).filter(Boolean).join(', '), 'Adresses');
+      else if (act === 'bcc') window.open('mailto:?bcc=' + encodeURIComponent(D.map(function (x) { return x.email; }).filter(Boolean).join(',')) + '&subject=' + encodeURIComponent(sujet()) + '&body=' + encodeURIComponent(message(null, 'mail', false)));
+      else if (act === 'wa') window.open('https://wa.me/' + waNumber(i.telephone) + '?text=' + encodeURIComponent(message(i, 'wa', true)), '_blank', 'noopener');
+      else if (act === 'mail') window.open('mailto:' + encodeURIComponent(i.email) + '?subject=' + encodeURIComponent(sujet()) + '&body=' + encodeURIComponent(message(i, 'mail', true)));
+      else if (act === 'msg') copier(message(i, 'wa', true), 'Message');
+      else if (act === 'lien') copier(lienPerso(i.jeton), 'Lien');
+      else if (act === 'regen') {
+        if (!window.confirm('Créer un nouveau lien pour ' + nomI(i) + ' ? L\'ancien cessera de fonctionner (ses réponses sont conservées).')) return;
+        sousVerrou(b, async function () { rpcErr(await db.rpc('appel_regenerer_jeton', { p_appel: courantId, p_personne: i.personne_id })); await recharger(); info('Nouveau lien créé pour ' + nomI(i) + '.'); });
+      }
+    });
+
+    // ---------- Démarrage ----------
+    await chargerVies();
+    var params = new URLSearchParams(location.search);
+    if (params.get('id')) await ouvrir(params.get('id'));
+    else if (params.has('nouveau')) await nouvelAppel(params.get('nouveau') || null);
+    else await afficherListe();
+  })();
+  </script>
+</body>
+</html>
