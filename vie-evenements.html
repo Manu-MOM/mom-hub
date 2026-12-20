@@ -15,6 +15,8 @@
        Table vie_evenements + espace de stockage vie-affiches (sql_295).
        Habillage calqué sur admin-sites.html (tokens css/hub.css), namespace `ve-`.
        Page autonome (HTML + JS en un seul fichier) : aucun fichier partagé modifié. */
+    /* v1.2 (20/12/2026, remarque de Manu) : choix « évènement interne au club » / « organisé par
+       un partenaire » à la saisie ; interne = organisateur vide ; mention dans la liste (ajout seul). */
     /* v1.1 (L2, 20/12/2026) : bouton « Lancer un appel à bénévoles » dans la fenêtre d'un
        évènement existant → appels.html?nouveau=<id> (ajout seul). */
 
@@ -88,6 +90,8 @@
     .ve-interne { border-top: 1px dashed var(--paper-warm, #d9d2c4); padding-top: 12px; margin-top: 4px; }
     .ve-warn { font-size: 12px; color: #92400E; background: #FFFBEB; border: 1px solid #F59E0B; border-radius: 6px; padding: 8px 10px; margin-top: 6px; }
     .ve-affiche-actuelle { font-size: 13px; margin: 4px 0 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .ve-radio { display: block; font-size: 14px; padding: 3px 0; cursor: pointer; }
+    .ve-radio small { color: var(--ink-mute); }
     .ve-affiche-actuelle img { max-height: 90px; border-radius: 6px; border: 1px solid var(--paper-warm, #ece6da); }
   </style>
 </head>
@@ -159,6 +163,12 @@
         <div class="ve-field">
           <label for="ve-titre">Titre *</label>
           <input type="text" id="ve-titre" autocomplete="off" maxlength="200" placeholder="Ex. Stand du club à la fête de Mutzig">
+        </div>
+        <!-- v1.2 (remarque de Manu, 20/12/2026) : interne au club ou organisé par un partenaire -->
+        <div class="ve-field" id="ve-type-wrap">
+          <label>Type d'évènement</label>
+          <label class="ve-radio"><input type="radio" name="ve-type" id="ve-type-interne" value="interne"> 🏠 Évènement interne au club <small>(ex. fête du club)</small></label>
+          <label class="ve-radio"><input type="radio" name="ve-type" id="ve-type-externe" value="externe"> 🤝 Évènement organisé par un partenaire <small>(ex. tenir la buvette du vide-grenier des pompiers)</small></label>
         </div>
         <div class="ve-field-row">
           <div class="ve-field">
@@ -319,6 +329,7 @@
       ul.innerHTML = liste.map(function (e) {
         var p = e.date_debut.split('-');
         var meta = [e.organisateur, e.lieu].filter(Boolean).map(esc).join(' · ');
+        if (!e.organisateur) meta = '🏠 Interne au club' + (meta ? ' · ' + meta : '');   // v1.2
         return '<li class="ve-item' + (e.statut === 'annule' ? ' ve-item--annule' : '') + '" data-id="' + esc(e.id) + '" tabindex="0">' +
           '<div class="ve-date"><b>' + parseInt(p[2], 10) + '</b><span>' + MOIS[parseInt(p[1], 10) - 1] + ' ' + esc(p[0]) + '</span></div>' +
           '<div class="ve-item-main"><span class="ve-item-titre">' + esc(e.titre) + '</span>' +
@@ -353,6 +364,8 @@
       $('ve-modal-title').textContent = e ? 'Modifier l\'évènement' : 'Nouvel évènement';
       $('ve-titre').value = e ? e.titre : '';
       $('ve-organisateur').value = e ? (e.organisateur || '') : '';
+      $(e && e.organisateur ? 've-type-externe' : 've-type-interne').checked = true;     // v1.2
+      majTypeEvt();                                                                          // v1.2
       $('ve-lieu').value = e ? (e.lieu || '') : '';
       $('ve-date-debut').value = e ? e.date_debut : '';
       $('ve-date-fin').value = e ? (e.date_fin || '') : '';
@@ -378,6 +391,13 @@
       box.style.display = 'flex';
       $('ve-affiche-retirer').addEventListener('click', function () { retirerAffiche = true; rendreAfficheActuelle(); });
     }
+    // v1.2 : interne = pas d'organisateur ; partenaire = champ « Organisé par » obligatoire
+    function majTypeEvt() {
+      var externe = $('ve-type-externe').checked;
+      $('ve-organisateur').closest('.ve-field').style.display = externe ? '' : 'none';
+    }
+    $('ve-type-interne').addEventListener('change', majTypeEvt);
+    $('ve-type-externe').addEventListener('change', majTypeEvt);
     function fermer() { if (enCours) return; $('ve-modal').classList.remove('is-open'); courant = null; }
     $('ve-new').addEventListener('click', function () { ouvrir(null); });
     $('ve-close').addEventListener('click', fermer);
@@ -421,6 +441,8 @@
         if (fichier.size > MAX_OCTETS) { afficherErreur(errEl, 'L\'affiche dépasse 10 Mo.'); return; }
       }
 
+      if ($('ve-type-externe').checked && !$('ve-organisateur').value.trim()) { afficherErreur(errEl, 'Indiquez qui organise l\'évènement (ou choisissez « interne au club »).'); return; }   // v1.2
+      if ($('ve-type-interne').checked) $('ve-organisateur').value = '';                                                                                                                       // v1.2
       var champs = {
         titre: titre,
         organisateur: $('ve-organisateur').value.trim() || null,
