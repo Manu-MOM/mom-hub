@@ -13,6 +13,7 @@
    Page publique du bénévole : accès par jeton personnel (?t=<64 car.>), sans connexion.
    Portage de evenement.html (THEO2) aux couleurs du Hub. RPC : appel_get / appel_set (sql_297).
    Autonome : n'utilise pas hub.css ; js/supabase-client.js fournit le client (aucune clé recopiée). */
+/* v1.1 (20/12/2026) : mention « Évènement du club » pour un évènement interne (sans organisateur). */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
   --vert:#2D7D46;--vert-l:#E7F3EC;--vert-d:#1F5A32;
@@ -149,6 +150,7 @@ function render() {
   var infos = '';
   if (evt) {
     infos += evt.organisateur ? '🤝 Organisé par : ' + esc(evt.organisateur) + '<br>' : '';
+    if (!evt.organisateur) infos += '🏠 Évènement du club<br>';   // v1.1 : évènement interne
     infos += '📅 ' + esc(evt.date_fin && evt.date_fin !== evt.date_debut ? 'Du ' + dateLongue(evt.date_debut) + ' au ' + dateLongue(evt.date_fin) : dateLongue(evt.date_debut)) + '<br>';
   }
   infos += lieu ? '📍 ' + esc(lieu) + '<br>' : '';
