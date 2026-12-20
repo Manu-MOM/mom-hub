@@ -15,6 +15,8 @@
        Table vie_evenements + espace de stockage vie-affiches (sql_295).
        Habillage calqué sur admin-sites.html (tokens css/hub.css), namespace `ve-`.
        Page autonome (HTML + JS en un seul fichier) : aucun fichier partagé modifié. */
+    /* v1.1 (L2, 20/12/2026) : bouton « Lancer un appel à bénévoles » dans la fenêtre d'un
+       évènement existant → appels.html?nouveau=<id> (ajout seul). */
 
     body.auth-pending { visibility: hidden; }
     /* Bureau non admin : révéler les boutons du profil (même règle locale que dashboard.html). */
@@ -208,6 +210,7 @@
       </div>
       <div class="ve-modal-foot">
         <button type="button" class="ve-btn ve-btn--danger" id="ve-delete" style="display:none;">Supprimer</button>
+        <a class="ve-btn" id="ve-appel" href="appels.html" style="display:none;text-decoration:none;">🙋 Lancer un appel à bénévoles</a>
         <div class="ve-modal-foot__right">
           <button type="button" class="ve-btn" id="ve-cancel">Annuler</button>
           <button type="button" class="ve-btn ve-btn--primary" id="ve-save">Enregistrer</button>
@@ -358,6 +361,8 @@
       $('ve-statut').value = e ? e.statut : 'prevu';
       $('ve-statut-wrap').style.display = e ? 'block' : 'none';
       $('ve-delete').style.display = e ? 'inline-block' : 'none';
+      $('ve-appel').style.display = e ? 'inline-block' : 'none';                                   // L2
+      if (e) $('ve-appel').href = 'appels.html?nouveau=' + encodeURIComponent(e.id);           // L2
       $('ve-affiche').value = '';
       rendreAfficheActuelle();
       $('ve-modal').classList.add('is-open');
