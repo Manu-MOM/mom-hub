@@ -422,7 +422,7 @@ Ce sont les points jamais testés dans THEO2.
 - **L2 :** sql_297 appliqué sur feu vert COMMIT ; `appel.html` v1.0, `appels.html` v1.0, tuile « Appels à bénévoles », `vie-evenements.html` v1.1 (bouton « Lancer un appel »).
 - **Choix mineurs (délégation) :** pages autonomes (HTML + JS en un fichier) ; `hub-nav` thème `carrefour-portail` (aucune modification de `hub-nav.js`) ; `appel.html` sans `hub.css` ; un appel neuf coche par défaut les invitables joignables (téléphone ou mail).
 
-## 10. Avenant A — L3 : appels pour les évènements sportifs (PROPOSÉ AU GEL)
+## 10. Avenant A — L3 : appels pour les évènements sportifs (GELÉ par Manu le 20/12/2026, « je gèle », avec A8)
 
 **Origine.** Manu (20/12, « enchaîne »), puis ses réponses : encadrants de la catégorie autorisés ; pour les jeunes, **texte à copier** (SportEasy, groupes WhatsApp de parents) avec **lien collectif + nom saisi**.
 
@@ -472,6 +472,11 @@ Ce sont les points jamais testés dans THEO2.
 - **A7 — Diffusion.**
   - Bloc « Texte à copier » : message sans lien personnel, avec le **lien collectif**, et un bouton « Copier ».
   - L'outil ne publie rien sur SportEasy ni sur WhatsApp : c'est l'encadrant qui colle le texte.
+
+- **A8 — Accord pour garder les coordonnées** (question de Manu : le lien collectif comme porte d'entrée pour constituer le fichier des parents).
+  - Sur le formulaire du lien collectif : champ facultatif **« Parent de »** (texte libre) et case **facultative, non cochée** « J'accepte que le MOM enregistre mes coordonnées pour me solliciter à l'avenir ».
+  - L'accord et sa date sont stockés sur le répondant ; le nom seul reste obligatoire, le téléphone facultatif.
+  - La transformation de ces répondants en fiches parents rattachées à leurs enfants est un **chantier distinct** (aucune table parent-enfant aujourd'hui ; validation par un admin).
 
 ### Lots
 
