@@ -14,6 +14,11 @@
        appel_definir_invites, appel_regenerer_jeton, appel_tableau (sql_297).
        Frise de couverture et messages portés de THEO2 (admin.html, onglet Événements).
        Page autonome (HTML + JS en un seul fichier), namespace `ap-` : aucun fichier partagé modifié. */
+    /* v1.1 (20/12/2026, Avenant A — L3) : appels rattachés à un évènement sportif (?evenement=<id>,
+       un appel par match), ouverture aux encadrants de la catégorie (garde de page élargie, droits
+       réels = RLS + _appel_peut_gerer sql_298), invitables selon l'appelant (appel_invitables),
+       lien collectif + texte à copier (SportEasy / groupes WhatsApp), répondants via lien collectif
+       dans le suivi et la liste des accords (A8). */
     body.auth-pending { visibility: hidden; }
     body.auth-staff .user-action { display: inline-flex; }
     .ap-layout { max-width: 1080px; margin: 0 auto; padding: 24px 24px 60px; position: relative; z-index: 2; }
@@ -78,6 +83,8 @@
     .ap-diff-r b { flex: 1; min-width: 160px; font-weight: 600; }
     .ap-diff-r .mute { color: var(--ink-mute); font-size: 12px; }
     .ap-warn { font-size: 12px; color: #92400E; background: #FFFBEB; border: 1px solid #F59E0B; border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
+    .ap-copie { width: 100%; box-sizing: border-box; min-height: 160px; font-family: inherit; font-size: 13px; padding: 8px; border: 1px solid var(--paper-warm, #d9d2c4); border-radius: 6px; }
+    .ap-libre-tag { font-size: 10px; padding: 1px 7px; border-radius: 999px; background: #e6effa; color: #146eb4; }
     .ap-back { font-size: 13px; color: #146eb4; cursor: pointer; background: none; border: 0; padding: 0; margin-bottom: 8px; font-family: inherit; }
   </style>
 </head>
@@ -206,6 +213,8 @@
               <button type="button" class="ap-btn ap-btn--sm" id="df-relance">🔔 Relance (réponse incomplète)</button>
             </div>
             <div id="diffusion"></div>
+            <div id="collectif" style="margin-top:16px;border-top:1px dashed var(--paper-warm,#d9d2c4);padding-top:12px"></div>
+            <div id="libres" style="margin-top:16px;border-top:1px dashed var(--paper-warm,#d9d2c4);padding-top:12px"></div>
           </div>
         </div>
       </div>
@@ -225,7 +234,7 @@
     var roles = [];
     try { roles = await SupabaseHub.getMyRoles(); } catch (e) { roles = []; }
     var estAdmin = roles.indexOf('admin') !== -1, estBureau = roles.indexOf('bureau') !== -1;
-    if (!estAdmin && !estBureau) { window.location.replace('./'); return; }
+    if (!estAdmin && !estBureau && roles.indexOf('encadrant') === -1) { window.location.replace('./'); return; }   // v1.1 : encadrants admis (droits réels côté base)
     document.body.classList.remove('auth-pending');
     document.body.classList.add('auth-resolved');
     document.body.classList.add(estAdmin ? 'auth-admin' : 'auth-staff');
@@ -234,6 +243,9 @@
     SupabaseHub.onAuthChange(function (ev) { if (ev === 'SIGNED_OUT') window.location.replace('login.html'); });
 
     var db = SupabaseHub.client;
+    var gestionComplete = estAdmin || estBureau;                 // v1.1
+    if (!gestionComplete) $('ap-new').style.display = 'none';     // v1.1 : un encadrant part toujours d'un match
+    var matchEnCours = null;                                      // v1.1 : évènement sportif d'un appel en création
 
     // ---------- Utilitaires ----------
     function $(id) { return document.getElementById(id); }
@@ -284,7 +296,8 @@
     }
     async function chargerInvitables() {
       if (invitables) return invitables;
-      invitables = rpcErr(await db.rpc('appel_lister_invitables')) || [];
+      invitables = rpcErr(courantId ? await db.rpc('appel_invitables', { p_appel: courantId })   // v1.1
+                                    : (gestionComplete ? await db.rpc('appel_lister_invitables') : { data: [] })) || [];
       return invitables;
     }
 
@@ -293,23 +306,27 @@
       courantId = null; T = null;
       $('vue-detail').style.display = 'none'; $('vue-liste').style.display = 'block';
       history.replaceState(null, '', location.pathname);
-      var r = await db.from('appels').select('id,titre,statut,date_limite,vie_evenement_id,date_creation').order('date_creation', { ascending: false });
+      var r = await db.from('appels').select('id,titre,statut,date_limite,vie_evenement_id,evenement_id,date_creation').order('date_creation', { ascending: false });
       if (r.error) { erreur('Impossible de charger les appels : ' + r.error.message); return; }
       var appels = r.data || [];
       var pr = await db.from('appel_plages').select('appel_id,date');
       var premiere = {};
       (pr.data || []).forEach(function (p) { if (!premiere[p.appel_id] || p.date < premiere[p.appel_id]) premiere[p.appel_id] = p.date; });
       var nomVie = {}; vies.forEach(function (v) { nomVie[v.id] = v.titre; });
+      var nomMatch = {}, idsMatch = appels.filter(function (a) { return a.evenement_id; }).map(function (a) { return a.evenement_id; });   // v1.1
+      if (idsMatch.length) { var em = await db.from('evenements').select('id,libelle,date_debut').in('id', idsMatch); (em.data || []).forEach(function (e) { nomMatch[e.id] = e.libelle; }); }
       $('ap-count').textContent = appels.length + ' appel(s)';
       $('ap-list').innerHTML = appels.length ? appels.map(function (a) {
         var meta = [];
         if (a.vie_evenement_id && nomVie[a.vie_evenement_id]) meta.push('🎪 ' + esc(nomVie[a.vie_evenement_id]));
+        if (a.evenement_id) meta.push('🏉 ' + esc(nomMatch[a.evenement_id] || 'Match'));   // v1.1
         if (premiere[a.id]) meta.push('1re plage : ' + esc(dateCourte(premiere[a.id])));
         if (a.date_limite) meta.push('réponse avant le ' + esc(dateCourte(a.date_limite)));
         return '<li class="ap-item" data-id="' + esc(a.id) + '"><div class="ap-item-main"><span class="ap-item-titre">' + esc(a.titre) + '</span>'
           + '<span class="ap-item-meta">' + (meta.join(' · ') || 'Aucune plage pour l\'instant') + '</span></div>'
           + '<span class="ap-pill ap-pill--' + esc(a.statut) + '">' + ({ ouvert: 'Ouvert', confirme: 'Confirmé', annule: 'Annulé' }[a.statut] || esc(a.statut)) + '</span></li>';
       }).join('') : '<li class="ap-empty">Aucun appel pour le moment. Créez le premier avec « + Nouvel appel ».</li>';
+      if (!gestionComplete && !appels.length) $('ap-list').innerHTML = '<li class="ap-empty">Aucun appel pour vos catégories. Ouvrez un match dans « Évènements », puis « 🙋 Bénévoles ».</li>';   // v1.1
     }
     $('ap-list').addEventListener('click', function (e) { var li = e.target.closest('.ap-item'); if (li) ouvrir(li.getAttribute('data-id')); });
     $('ap-back').addEventListener('click', function () { erreur(''); afficherListe(); });
@@ -349,6 +366,7 @@
     async function nouvelAppel(vieId) {
       erreur('');
       courantId = null; T = null;
+      invitables = null; matchEnCours = null;   // v1.1
       try { await chargerInvitables(); } catch (e) { erreur('Liste des invitables indisponible : ' + e.message); }
       $('vue-liste').style.display = 'none'; $('vue-detail').style.display = 'block';
       $('d-titre').textContent = 'Nouvel appel';
@@ -359,6 +377,7 @@
       if (v) $('f-titre').value = 'Bénévoles — ' + v.titre;
       $('blocs-suite').style.display = 'none';
       $('f-delete').style.display = 'none';
+      majContexte();   // v1.1
     }
 
     $('f-evt').addEventListener('change', function () {
@@ -370,6 +389,7 @@
     async function ouvrir(id) {
       erreur('');
       courantId = id;
+      invitables = null; matchEnCours = null;   // v1.1 : périmètre propre à chaque appel
       try { await chargerInvitables(); } catch (e) { erreur('Liste des invitables indisponible : ' + e.message); }
       await recharger();
       $('vue-liste').style.display = 'none'; $('vue-detail').style.display = 'block';
@@ -382,6 +402,8 @@
       if (!r.data) { erreur('Appel introuvable.'); afficherListe(); return; }
       T = r.data;
       var a = T.appel;
+      T.libres = T.libres || [];   // v1.1 : répondants via lien collectif, comptés dans le suivi
+      T.tous = T.invites.concat(T.libres.map(function (l) { return { personne_id: 'L:' + l.repondant_id, nom: l.nom + ' (lien collectif)', prenom: '', telephone: l.telephone, email: null, reponses: l.reponses, libre: true }; }));
       $('d-titre').textContent = a.titre;
       $('d-sous').textContent = (T.evenement ? '🎪 ' + T.evenement.titre + ' · ' : '') + T.invites.length + ' invité(s) · ' + T.plages.length + ' plage(s)';
       remplirSelects(a);
@@ -389,7 +411,82 @@
       $('blocs-suite').style.display = 'block';
       $('f-delete').style.display = 'inline-block';
       rendrePlages(); rendreInvites(); rendreSuivi(); rendreDiffusion();
+      majContexte(); rendreCollectif(); rendreLibres();   // v1.1
     }
+    // v1.1 : affichage propre à un appel de match + lien collectif + répondants libres
+    function majContexte() {
+      var es = (T && T.evenement_sportif) || matchEnCours;
+      $('f-evt').closest('.ap-field').style.display = (es || !gestionComplete) ? 'none' : '';
+      if (T && T.evenement_sportif) {
+        var d = T.evenement_sportif.date_debut ? new Date(T.evenement_sportif.date_debut).toLocaleDateString('fr-FR') : '';
+        $('d-sous').textContent = '🏉 ' + T.evenement_sportif.libelle + (d ? ' (' + d + ')' : '') + ' · ' + T.invites.length + ' invité(s) · ' + T.libres.length + ' via lien collectif · ' + T.plages.length + ' plage(s)';
+      } else if (T && T.libres.length) {
+        $('d-sous').textContent += ' · ' + T.libres.length + ' via lien collectif';
+      }
+    }
+    function lienCollectif() { return location.href.split('#')[0].split('?')[0].replace(/appels\.html$/, 'appel.html') + '?c=' + T.appel.jeton_collectif; }
+    function texteCollectif() {
+      var a = T.appel, es = T.evenement_sportif, e = T.evenement;
+      var lignes = T.plages.map(function (c) { return '  📅 ' + crLabel(c); }).join('\n');
+      var resp = T.responsable ? (T.responsable.prenom + ' ' + T.responsable.nom) : '';
+      return 'Bonjour à tous 👋\n\nLe MOM a besoin de bénévoles.\n\n🎪 ' + a.titre
+        + (es ? '\n🏉 ' + es.libelle + (es.date_debut ? ' — ' + new Date(es.date_debut).toLocaleDateString('fr-FR') : '') + (es.debut_match ? ', coup d\'envoi ' + fmtH(es.debut_match) : '') : '')
+        + (e ? '\n📅 ' + dateLongue(e.date_debut) : '')
+        + (lignes ? '\n\nOn cherche du monde sur :\n' + lignes : '')
+        + (a.consignes ? '\n\nℹ️ ' + a.consignes : '')
+        + '\n\nPour dire quand vous êtes disponible (toute la plage ou seulement certaines heures), un clic suffit :\n👉 ' + lienCollectif()
+        + (a.date_limite ? '\nRéponse souhaitée avant le ' + dateCourte(a.date_limite) + '.' : '')
+        + '\n\nMerci 💚' + (resp ? '\n' + resp : '');
+    }
+    function rendreCollectif() {
+      var on = !!T.appel.jeton_collectif;
+      $('collectif').innerHTML = '<b>🔗 Lien collectif et texte à copier</b> <span class="ap-hint">— pour SportEasy ou un groupe WhatsApp de parents. Chacun saisit son nom et répond ; ses réponses arrivent dans le suivi.</span>'
+        + (on ? '<textarea class="ap-copie" id="cl-texte" readonly>' + esc(texteCollectif()) + '</textarea>'
+              + '<div class="ap-inv-tools" style="margin-top:6px"><button type="button" class="ap-btn ap-btn--sm ap-btn--primary" data-cl="texte">📋 Copier le texte</button>'
+              + '<button type="button" class="ap-btn ap-btn--sm" data-cl="lien">Copier le lien</button>'
+              + '<button type="button" class="ap-btn ap-btn--sm" data-cl="regen" title="L\'ancien lien cessera de fonctionner">↻ Nouveau lien</button>'
+              + '<button type="button" class="ap-btn ap-btn--sm ap-btn--danger" data-cl="off">Désactiver le lien</button></div>'
+              + '<div class="ap-hint">Toute personne qui a ce lien peut répondre : diffusez-le seulement dans des groupes du club. Les réponses déjà reçues restent si vous le désactivez.</div>'
+            : '<div style="margin-top:8px"><button type="button" class="ap-btn ap-btn--sm ap-btn--primary" data-cl="on">Activer le lien collectif</button></div>');
+    }
+    function rendreLibres() {
+      var L = T.libres;
+      if (!L.length) { $('libres').innerHTML = '<b>Réponses via le lien collectif</b><div class="ap-empty">Aucune pour l\'instant.</div>'; return; }
+      var accords = L.filter(function (l) { return l.consentement_contact; }).length;
+      $('libres').innerHTML = '<b>Réponses via le lien collectif : ' + L.length + '</b> <span class="ap-hint">— dont ' + accords + ' ont accepté que le club garde leurs coordonnées.</span>'
+        + '<div class="ap-diff">' + L.map(function (l) {
+            var wa = waNumber(l.telephone);
+            return '<div class="ap-diff-r"><b>' + esc(l.nom) + (l.parent_de ? ' <span class="mute">· parent de ' + esc(l.parent_de) + '</span>' : '') + '</b>'
+              + (l.consentement_contact ? '<span class="ap-libre-tag" title="Accord donné le ' + esc(new Date(l.consentement_date).toLocaleDateString('fr-FR')) + '">✔ accord coordonnées</span>' : '<span class="mute">sans accord</span>')
+              + (wa ? '<a class="ap-btn ap-btn--sm" href="https://wa.me/' + wa + '" target="_blank" rel="noopener">WhatsApp</a>' : (l.telephone ? '<span class="mute">' + esc(l.telephone) + '</span>' : '<span class="mute">pas de téléphone</span>'))
+              + '</div>';
+          }).join('') + '</div>';
+    }
+    $('collectif').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cl]'); if (!b) return;
+      var act = b.getAttribute('data-cl');
+      if (act === 'texte') copier(texteCollectif(), 'Texte');
+      else if (act === 'lien') copier(lienCollectif(), 'Lien');
+      else {
+        if (act === 'regen' && !window.confirm('Créer un nouveau lien collectif ? L\'ancien cessera de fonctionner.')) return;
+        if (act === 'off' && !window.confirm('Désactiver le lien collectif ? Plus personne ne pourra répondre avec.')) return;
+        sousVerrou(b, async function () { rpcErr(await db.rpc('appel_lien_collectif', { p_appel: courantId, p_actif: act !== 'off' })); await recharger(); info(act === 'off' ? 'Lien collectif désactivé.' : 'Lien collectif prêt.'); });
+      }
+    });
+
+    // v1.1 : point d'entrée depuis la fiche d'un match (?evenement=<id>)
+    async function depuisMatch(evtId) {
+      var ex = await db.from('appels').select('id').eq('evenement_id', evtId).limit(1);
+      if (!ex.error && ex.data && ex.data.length) { await ouvrir(ex.data[0].id); return; }
+      var ev = await db.from('evenements').select('id,libelle,date_debut').eq('id', evtId).single();
+      if (ev.error || !ev.data) { erreur('Évènement introuvable.'); await afficherListe(); return; }
+      await nouvelAppel(null);
+      matchEnCours = ev.data;
+      $('f-titre').value = 'Bénévoles — ' + ev.data.libelle;
+      $('d-sous').textContent = '🏉 ' + ev.data.libelle + ' (' + new Date(ev.data.date_debut).toLocaleDateString('fr-FR') + ') — enregistrez l\'appel, puis ajoutez les plages (aller, retour, bar…).';
+      majContexte();
+    }
+
 
     $('f-save').addEventListener('click', function () {
       sousVerrou($('f-save'), async function () {
@@ -406,6 +503,8 @@
           statut: $('f-statut').value,
           notes_internes: $('f-notes').value.trim() || null
         };
+        if (!courantId && matchEnCours) { champs.evenement_id = matchEnCours.id; champs.vie_evenement_id = null; }   // v1.1
+        if (T && T.evenement_sportif) delete champs.vie_evenement_id;                                                  // v1.1
         if (courantId) {
           var u = await db.from('appels').update(champs).eq('id', courantId).select('id');
           if (u.error) throw new Error(u.error.message);
@@ -415,6 +514,7 @@
           var ins = await db.from('appels').insert(champs).select('id').single();
           if (ins.error) throw new Error(ins.error.message);
           courantId = ins.data.id;          // anti-doublon : on bascule tout de suite en édition
+          invitables = null; await chargerInvitables();   // v1.1 : périmètre de cet appel
           history.replaceState(null, '', location.pathname + '?id=' + encodeURIComponent(courantId));
           await recharger(); info('Appel créé. Ajoutez maintenant les plages et les invités.');
         }
@@ -533,7 +633,7 @@
     function rep(c, i) { var r = i.reponses.find(function (x) { return x.plage_id === c.id; }); return r || null; }
     function groupes(c) {
       var g = { oui: [], si_necessaire: [], partiel: [], non: [], sans: [] };
-      T.invites.forEach(function (i) { var r = rep(c, i); (g[r ? r.reponse : 'sans'] || g.sans).push(i); });
+      T.tous.forEach(function (i) { var r = rep(c, i); (g[r ? r.reponse : 'sans'] || g.sans).push(i); });   // v1.1
       return g;
     }
     function intervalles(c, i) {
@@ -547,7 +647,7 @@
     function couverture(c) {
       if (!aHeures(c)) return null;
       var a0 = crStart(c), b0 = crEnd(c);
-      var iv = T.invites.map(function (i) { return { i: i, iv: intervalles(c, i) }; });
+      var iv = T.tous.map(function (i) { return { i: i, iv: intervalles(c, i) }; });   // v1.1
       var pts = {}; pts[a0] = 1; pts[b0] = 1;
       iv.forEach(function (x) { x.iv.forEach(function (k) { pts[k.a] = 1; pts[k.b] = 1; }); });
       var P = Object.keys(pts).map(Number).sort(function (x, y) { return x - y; }), segs = [];
@@ -563,10 +663,10 @@
     function partielTxt(c, i) { var r = rep(c, i); return r ? r.dispos.map(function (d) { return absLbl(isoMin(d.debut), c) + '–' + absLbl(isoMin(d.fin), c) + (d.si_necessaire ? ' 👍' : ''); }).join(', ') : ''; }
     function rendreSuivi() {
       if (!T.plages.length) { $('suivi').innerHTML = '<div class="ap-empty">Ajoutez des plages pour suivre les réponses.</div>'; return; }
-      if (!T.invites.length) { $('suivi').innerHTML = '<div class="ap-empty">Enregistrez des invités pour suivre les réponses.</div>'; return; }
+      if (!T.tous.length) { $('suivi').innerHTML = '<div class="ap-empty">Enregistrez des invités ou activez le lien collectif pour suivre les réponses.</div>'; return; }   // v1.1
       var nom = function (l) { return l.length ? l.map(function (i) { return esc(nomI(i)); }).join(', ') : '—'; };
       $('suivi').innerHTML = T.plages.map(function (c) {
-        var g = groupes(c), want = c.nb_souhaite, tous = !want, tgt = tous ? T.invites.length : want, cov = couverture(c), n = minCouvert(c), manque = tous ? 0 : Math.max(0, want - n);
+        var g = groupes(c), want = c.nb_souhaite, tous = !want, tgt = tous ? T.tous.length : want, cov = couverture(c), n = minCouvert(c), manque = tous ? 0 : Math.max(0, want - n);
         var maxv = Math.max.apply(null, [tgt, 1].concat((cov || []).map(function (s) { return s.hard.length + s.soft.length; })));
         var covHtml = cov ? '<div class="ap-cov">' + cov.map(function (s) {
           var h = s.hard.length, so = s.soft.length, ok = tous ? h > 0 : h >= want;
@@ -577,7 +677,7 @@
         var part = g.partiel.length ? g.partiel.map(function (i) { return esc(nomI(i)) + ' <small>(' + esc(partielTxt(c, i)) + ')</small>'; }).join(', ') : '—';
         return '<div class="ap-plage-suivi"><b>📅 ' + esc(crLabel(c)) + '</b>'
           + '<div class="ap-chips"><span class="ap-chip ' + (manque ? 'warn' : 'ok') + '">' + (tous
-              ? '<strong>' + (g.oui.length + g.si_necessaire.length + g.partiel.length) + '</strong> disponible(s) sur ' + T.invites.length + ' invités — objectif : tout le monde'
+              ? '<strong>' + (g.oui.length + g.si_necessaire.length + g.partiel.length) + '</strong> disponible(s) sur ' + T.tous.length + ' invités — objectif : tout le monde'
               : '<strong>' + n + '</strong> / ' + want + ' souhaité(s) sur toute la plage' + (manque ? ' — il en manque ' + manque : ' — complet')) + '</span>'
           + '<span class="ap-chip">🕒 ' + g.partiel.length + ' certaines heures</span><span class="ap-chip">👍 ' + g.si_necessaire.length + ' si nécessaire</span><span class="ap-chip">✘ ' + g.non.length + ' non</span><span class="ap-chip">⏳ ' + g.sans.length + ' sans réponse</span></div>'
           + covHtml
@@ -656,6 +756,7 @@
     await chargerVies();
     var params = new URLSearchParams(location.search);
     if (params.get('id')) await ouvrir(params.get('id'));
+    else if (params.get('evenement')) await depuisMatch(params.get('evenement'));   // v1.1
     else if (params.has('nouveau')) await nouvelAppel(params.get('nouveau') || null);
     else await afficherListe();
   })();
