@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bénévoles recherchés · MOM</title>
+<link rel="icon" type="image/png" href="assets/logo-m2m.png">
+<meta name="theme-color" content="#2D7D46">
+<meta name="robots" content="noindex, nofollow">
+<style>
+/* APPELS-BENEVOLES · L2 — appel.html v1.0 (20/12/2026)
+   FAIT FOI Conception-APPELS-BENEVOLES-v1.md (gelé 20/12/2026), §4–§5.
+   Page publique du bénévole : accès par jeton personnel (?t=<64 car.>), sans connexion.
+   Portage de evenement.html (THEO2) aux couleurs du Hub. RPC : appel_get / appel_set (sql_297).
+   Autonome : n'utilise pas hub.css ; js/supabase-client.js fournit le client (aucune clé recopiée). */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --vert:#2D7D46;--vert-l:#E7F3EC;--vert-d:#1F5A32;
+  --or:#F5C242;--or-l:#FFF8E1;--or-d:#92400E;
+  --rouge:#C0392B;--rouge-l:#FDECEA;
+  --gris:#6B6B6B;--gris-l:#F5F5F5;--gris-m:#E0E0E0;
+  --ink:#1A1A1A;--bg:#FAF8F3;--r:14px;
+}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
+.header{background:#fff;border-bottom:3px solid var(--vert);padding:0 18px;height:58px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;color:var(--vert-d)}
+.brand img{height:38px}
+.header-right{font-size:13px;font-weight:700;color:var(--gris);text-align:right}
+.wrap{max-width:700px;margin:0 auto;padding:22px 14px 40px}
+.hero{background:linear-gradient(135deg,var(--vert),var(--vert-d));border-radius:var(--r);padding:20px 22px;color:#fff;margin-bottom:18px}
+.hero-name{font-size:22px;font-weight:900;margin-bottom:4px}
+.hero-sub{font-size:14px;opacity:.9;font-weight:600}
+.deadline{background:var(--or-l);border:2px solid var(--or);border-radius:10px;padding:10px 14px;font-size:14px;font-weight:700;color:var(--or-d);margin-bottom:14px}
+.deadline.expired{background:var(--rouge-l);border-color:var(--rouge);color:var(--rouge)}
+.card{background:#fff;border:2px solid var(--gris-m);border-radius:var(--r);overflow:hidden;margin-bottom:16px}
+.card-header{padding:12px 18px;background:var(--vert-l);border-bottom:2px solid var(--gris-m);font-size:14px;font-weight:800;color:var(--vert-d)}
+.card-body{padding:14px 18px;font-size:14px;font-weight:600;line-height:1.6}
+.card-body .desc{margin-top:8px;font-weight:500;white-space:pre-wrap}
+.recap{background:var(--gris-l);border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:14px;font-weight:700;color:var(--gris)}
+.recap strong{color:var(--vert-d)}
+.intro{font-size:14px;font-weight:600;color:var(--gris);margin:4px 2px 12px;line-height:1.5}
+.opts{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
+.opt{display:block;border:2px solid var(--gris-m);border-radius:12px;padding:12px 14px;font-weight:800;font-size:15px;cursor:pointer;background:#fff}
+.opt input{position:absolute;opacity:0;pointer-events:none}
+.opt.on.oui{border-color:var(--vert);background:var(--vert-l)}
+.opt.on.partiel{border-color:var(--or);background:var(--or-l)}
+.opt.on.non{border-color:var(--rouge);background:var(--rouge-l)}
+.sn-line{display:block;padding:0 16px 14px;font-weight:700;font-size:14px}
+.rows{padding:0 16px 16px}
+.rows-t{font-size:13px;font-weight:700;color:var(--gris);margin-bottom:8px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-bottom:10px;padding:10px;border:2px solid var(--gris-m);border-radius:10px;font-weight:700}
+.row input[type=time],.row input[type=datetime-local]{font-family:inherit;font-size:16px;font-weight:700;padding:8px;border:2px solid var(--gris-m);border-radius:8px}
+.sn-mini{font-size:13px;font-weight:700;display:flex;align-items:center;gap:4px}
+.x{margin-left:auto;border:2px solid var(--gris-m);background:#fff;border-radius:50%;width:34px;height:34px;font-weight:900;cursor:pointer}
+.add{border:2px dashed var(--vert);background:#fff;color:var(--vert-d);border-radius:10px;padding:10px 14px;font-weight:800;font-family:inherit;font-size:14px;cursor:pointer;width:100%}
+.btn-submit{width:100%;padding:15px;font-size:16px;font-weight:900;border:none;border-radius:30px;background:var(--vert);color:#fff;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn-submit:disabled{opacity:.5;cursor:not-allowed}
+.success{background:var(--vert-l);border:2px solid var(--vert);border-radius:var(--r);padding:28px;text-align:center;margin-bottom:18px}
+.success-icon{font-size:46px;margin-bottom:10px}
+.success-title{font-size:20px;font-weight:900;color:var(--vert-d);margin-bottom:8px}
+.success-sub{font-size:14px;color:var(--vert-d);font-weight:600;line-height:1.7}
+.loading,.error-state{text-align:center;padding:60px 20px;font-size:15px;font-weight:700}
+.loading{color:var(--gris)} .error-state{color:var(--rouge)}
+.spinner{width:28px;height:28px;border:3px solid var(--vert-l);border-top-color:var(--vert);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.affiche img{max-width:100%;max-height:420px;border-radius:12px;border:2px solid var(--gris-m);margin-top:12px}
+.affiche a{font-weight:800;color:var(--vert-d)}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="brand"><img src="assets/logo-m2m.png" alt="MOM"> Mutzig Ovalie Molsheim</div>
+  <div class="header-right" id="header-right"></div>
+</div>
+
+<div class="wrap">
+  <div id="app-content"><div class="loading"><div class="spinner"></div>Chargement…</div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="js/supabase-client.js"></script>
+<script>
+(function () {
+'use strict';
+var db = window.SupabaseHub && window.SupabaseHub.client;
+var jeton = new URLSearchParams(location.search).get('t') || '';
+var inv = null, appel = null, evt = null, plages = [], reps = {}, ans = {}, enCours = false;
+
+var esc = function (v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); };
+var MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+var JOURS = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+function dateLongue(v) { if (!v) return ''; var p = v.split('-'), d = new Date(v + 'T12:00:00'); return JOURS[d.getDay()] + ' ' + parseInt(p[2],10) + ' ' + MOIS[parseInt(p[1],10)-1] + ' ' + p[0]; }
+var fmtH = function (h) { return h ? String(h).slice(0,5).replace(':','h') : ''; };
+var hh = function (t) { return String(t || '').slice(0,5); };
+var multi = function (c) { return !!(c.date_fin && c.date_fin !== c.date); };
+var isoStart = function (c) { return c.date + 'T' + hh(c.heure_debut); };
+var isoEnd = function (c) { return (c.date_fin || c.date) + 'T' + hh(c.heure_fin); };
+var hasHours = function (c) { return /^\d{2}:\d{2}$/.test(hh(c.heure_debut)) && /^\d{2}:\d{2}$/.test(hh(c.heure_fin)) && isoEnd(c) > isoStart(c); };
+function horaire(c) { return c.heure_debut ? fmtH(c.heure_debut) + (c.heure_fin ? ' – ' + fmtH(c.heure_fin) : '') : ''; }
+function plageTitre(c) {
+  if (multi(c)) return dateLongue(c.date) + (c.heure_debut ? ' ' + fmtH(c.heure_debut) : '') + ' → ' + dateLongue(c.date_fin) + (c.heure_fin ? ' ' + fmtH(c.heure_fin) : '');
+  return dateLongue(c.date) + (horaire(c) ? ' · 🕒 ' + horaire(c) : '');
+}
+function urlAffiche(path) { return db.storage.from('vie-affiches').getPublicUrl(path).data.publicUrl; }
+function showError(msg) { document.getElementById('app-content').innerHTML = '<div class="error-state"><div style="font-size:46px;margin-bottom:14px">❌</div><div>' + msg + '</div></div>'; }
+
+async function init() {
+  if (!db) { showError("Le service est momentanément indisponible. Réessayez plus tard."); return; }
+  if (!/^[0-9a-f]{64}$/.test(jeton)) { showError("Lien invalide.<br>Utilisez le lien personnel reçu par message, ou contactez le club."); return; }
+  var r = await db.rpc('appel_get', { p_jeton: jeton });
+  if (r.error || !r.data) { showError("Ce lien n'est plus valable ou ne correspond à aucune demande.<br>Contactez le club pour recevoir un nouveau lien."); return; }
+  inv = r.data.invite; appel = r.data.appel; evt = r.data.evenement; plages = r.data.plages || [];
+  reps = {}; (r.data.reponses || []).forEach(function (x) { reps[x.plage_id] = x; });
+  buildAns();
+  document.getElementById('header-right').textContent = (inv.prenom || '') + ' ' + (inv.nom || '');
+  render();
+}
+
+function buildAns() {
+  ans = {};
+  plages.forEach(function (c) {
+    var r = reps[c.id];
+    if (!r) ans[c.id] = { choice: '', sn: false, rows: [] };
+    else if (r.reponse === 'non') ans[c.id] = { choice: 'non', sn: false, rows: [] };
+    else if (r.reponse === 'oui') ans[c.id] = { choice: 'oui', sn: false, rows: [] };
+    else if (r.reponse === 'si_necessaire') ans[c.id] = { choice: 'oui', sn: true, rows: [] };
+    else ans[c.id] = { choice: 'partiel', sn: false, rows: (r.dispos || []).map(function (d) {
+      return { d: multi(c) ? d.debut : d.debut.slice(11,16), f: multi(c) ? d.fin : d.fin.slice(11,16), sn: !!d.si_necessaire }; }) };
+  });
+}
+var newRow = function (c) { return multi(c) ? { d: isoStart(c), f: isoEnd(c), sn: false } : { d: hh(c.heure_debut), f: hh(c.heure_fin), sn: false }; };
+window.setChoice = function (ci, v) { var c = plages[ci], a = ans[c.id]; a.choice = v; if (v === 'partiel' && !a.rows.length) a.rows.push(newRow(c)); render(); };
+window.setSn = function (ci, v) { ans[plages[ci].id].sn = v; };
+window.addRow = function (ci) { var c = plages[ci]; ans[c.id].rows.push(newRow(c)); render(); };
+window.delRow = function (ci, ri) { var a = ans[plages[ci].id]; a.rows.splice(ri, 1); if (!a.rows.length) a.choice = ''; render(); };
+window.setRow = function (ci, ri, k, v) { ans[plages[ci].id].rows[ri][k] = v; };
+
+function render() {
+  var clos = !!appel.clos, dis = clos ? 'disabled' : '';
+  var dl = appel.date_limite
+    ? '<div class="deadline' + (clos ? ' expired' : '') + '">' + (clos ? '⛔ ' + (appel.statut === 'annule' ? "Cet appel est annulé." : appel.statut === 'confirme' ? "Les réponses sont closes : l'organisation est bouclée." : "Date limite dépassée — vous ne pouvez plus modifier vos réponses.")
+        : '⏰ Répondez avant le <strong>' + esc(dateLongue(appel.date_limite)) + '</strong>') + '</div>'
+    : (clos ? '<div class="deadline expired">⛔ ' + (appel.statut === 'annule' ? "Cet appel est annulé." : "Les réponses sont closes.") + '</div>' : '');
+  var nbRep = plages.filter(function (c) { return ans[c.id].choice; }).length;
+  var recap = nbRep ? '<div class="recap">✅ Vous avez répondu pour <strong>' + nbRep + '</strong> plage(s) sur ' + plages.length + (nbRep < plages.length ? ' — pensez à compléter les autres !' : '.') + '</div>' : '';
+
+  var lieu = appel.lieu || (evt && evt.lieu);
+  var infos = '';
+  if (evt) {
+    infos += evt.organisateur ? '🤝 Organisé par : ' + esc(evt.organisateur) + '<br>' : '';
+    infos += '📅 ' + esc(evt.date_fin && evt.date_fin !== evt.date_debut ? 'Du ' + dateLongue(evt.date_debut) + ' au ' + dateLongue(evt.date_fin) : dateLongue(evt.date_debut)) + '<br>';
+  }
+  infos += lieu ? '📍 ' + esc(lieu) + '<br>' : '';
+  infos += appel.responsable ? '🙋 Responsable sur place : ' + esc(appel.responsable) + '<br>' : '';
+  if (evt && evt.description) infos += '<div class="desc">' + esc(evt.description) + '</div>';
+  if (appel.consignes) infos += '<div class="desc"><strong>Consignes :</strong> ' + esc(appel.consignes) + '</div>';
+  if (evt && evt.affiche_path) {
+    var u = urlAffiche(evt.affiche_path), img = /\.(png|jpe?g|webp)$/i.test(evt.affiche_path);
+    infos += '<div class="affiche">' + (img ? '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="Affiche"></a><br>' : '')
+      + '<a href="' + esc(u) + '" target="_blank" rel="noopener">📎 ' + esc(evt.affiche_nom || 'Ouvrir l\'affiche') + '</a></div>';
+  }
+
+  var html = plages.map(function (c, ci) {
+    var a = ans[c.id], hours = hasHours(c);
+    var opt = function (v, ic, t) { return '<label class="opt ' + (a.choice === v ? 'on ' + v : '') + '"><input type="radio" name="ch_' + ci + '" ' + (a.choice === v ? 'checked' : '') + ' ' + dis + ' onchange="setChoice(' + ci + ',\'' + v + '\')"><span>' + ic + ' ' + t + '</span></label>'; };
+    var extra = '';
+    if (a.choice === 'oui') extra = '<label class="sn-line"><input type="checkbox" ' + (a.sn ? 'checked' : '') + ' ' + dis + ' onchange="setSn(' + ci + ',this.checked)"> 👍 Seulement si nécessaire</label>';
+    if (a.choice === 'partiel') {
+      var T = multi(c) ? 'datetime-local' : 'time';
+      var MM = multi(c) ? 'min="' + isoStart(c) + '" max="' + isoEnd(c) + '"' : 'min="' + hh(c.heure_debut) + '" max="' + hh(c.heure_fin) + '"';
+      extra = '<div class="rows"><div class="rows-t">Indiquez vos horaires (' + (multi(c)
+          ? 'entre le ' + esc(dateLongue(c.date)) + ' ' + esc(fmtH(c.heure_debut)) + ' et le ' + esc(dateLongue(c.date_fin)) + ' ' + esc(fmtH(c.heure_fin))
+          : 'entre ' + esc(fmtH(c.heure_debut)) + ' et ' + esc(fmtH(c.heure_fin))) + ') :</div>'
+        + a.rows.map(function (r, ri) {
+            return '<div class="row"><span>de</span><input type="' + T + '" step="900" ' + MM + ' value="' + esc(r.d) + '" ' + dis + ' onchange="setRow(' + ci + ',' + ri + ',\'d\',this.value)">'
+              + '<span>à</span><input type="' + T + '" step="900" ' + MM + ' value="' + esc(r.f) + '" ' + dis + ' onchange="setRow(' + ci + ',' + ri + ',\'f\',this.value)">'
+              + '<label class="sn-mini"><input type="checkbox" ' + (r.sn ? 'checked' : '') + ' ' + dis + ' onchange="setRow(' + ci + ',' + ri + ',\'sn\',this.checked)">👍 si nécessaire</label>'
+              + (clos ? '' : '<button type="button" class="x" title="Retirer" onclick="delRow(' + ci + ',' + ri + ')">✕</button>') + '</div>';
+          }).join('')
+        + (clos ? '' : '<button type="button" class="add" onclick="addRow(' + ci + ')">＋ Ajouter un autre horaire</button>') + '</div>';
+    }
+    return '<div class="card"><div class="card-header">📅 ' + esc(plageTitre(c)) + (c.libelle ? ' · ' + esc(c.libelle) : '') + '</div>'
+      + '<div class="opts">' + opt('non', '✘', 'Non disponible') + opt('oui', '✔', 'Disponible sur toute la plage') + (hours ? opt('partiel', '🕒', 'Disponible sur certaines heures') : '') + '</div>' + extra + '</div>';
+  }).join('');
+
+  document.getElementById('app-content').innerHTML =
+    '<div class="hero"><div class="hero-name">Bonjour ' + esc(inv.prenom) + ' ! 👋</div><div class="hero-sub">Le MOM recherche des bénévoles. Merci de nous dire quand vous êtes disponible.</div></div>'
+    + dl + recap
+    + '<div class="card"><div class="card-header">🎪 ' + esc(appel.titre) + '</div><div class="card-body">' + infos + '</div></div>'
+    + (plages.length ? '<div class="intro">Voici les plages où nous avons besoin de monde. Pour chacune, dites-nous si vous êtes disponible sur toute la plage, ou seulement à certaines heures.</div>' + html
+                     : '<div class="intro">Les plages horaires ne sont pas encore définies. Revenez un peu plus tard avec le même lien.</div>')
+    + (!clos && plages.length ? '<button class="btn-submit" id="submit-btn">✅ Envoyer mes réponses</button>' : '');
+  var b = document.getElementById('submit-btn'); if (b) b.addEventListener('click', submit);
+}
+
+function collect() {
+  var out = [];
+  plages.forEach(function (c) {
+    var a = ans[c.id]; if (!a.choice) return;
+    if (a.choice === 'non') { out.push({ plage_id: c.id, reponse: 'non' }); return; }
+    if (a.choice === 'oui') { out.push({ plage_id: c.id, reponse: a.sn ? 'si_necessaire' : 'oui' }); return; }
+    var full = function (t) { return multi(c) ? t : (t ? c.date + 'T' + t : ''); };
+    var rows = a.rows.map(function (r) { return { debut: full(r.d), fin: full(r.f), si_necessaire: !!r.sn }; });
+    var lab = plageTitre(c), lo = isoStart(c), hi = isoEnd(c);
+    if (!rows.length) throw new Error('Ajoutez au moins un horaire pour ' + lab + '.');
+    rows.forEach(function (r) {
+      if (!r.debut || !r.fin) throw new Error('Un horaire est incomplet (' + lab + ').');
+      if (r.debut >= r.fin) throw new Error('Un horaire finit avant son début (' + lab + ').');
+      if (r.debut < lo || r.fin > hi) throw new Error('Un horaire sort de la plage (' + lab + ').');
+    });
+    out.push({ plage_id: c.id, reponse: 'partiel', dispos: rows });
+  });
+  return out;
+}
+
+async function submit() {
+  if (enCours) return;                         // protection double clic
+  var btn = document.getElementById('submit-btn'), answers;
+  try { answers = collect(); } catch (e) { alert(e.message); return; }
+  if (!answers.length) { alert("Merci de répondre pour au moins une plage avant d'envoyer."); return; }
+  enCours = true; btn.disabled = true; btn.innerHTML = '<div class="spinner" style="width:20px;height:20px;border-width:2px;margin:0"></div> Envoi en cours…';
+  var r = await db.rpc('appel_set', { p_jeton: jeton, p_reponses: answers });
+  if (r.error) {
+    enCours = false; btn.disabled = false; btn.innerHTML = '✅ Envoyer mes réponses';
+    var m = (r.error.message || '').toLowerCase();
+    alert(m.indexOf('clos') >= 0 || m.indexOf('limite') >= 0 ? "Cette demande est maintenant close : vos réponses ne peuvent plus être modifiées. Contactez le club."
+        : m.indexOf('hors plage') >= 0 ? "Un horaire sort de la plage proposée. Vérifiez vos horaires."
+        : m.indexOf('lien inconnu') >= 0 ? "Ce lien n'est plus valable. Contactez le club pour en recevoir un nouveau."
+        : "Erreur lors de l'envoi. Veuillez réessayer.");
+    return;
+  }
+  var n = function (v) { return answers.filter(function (a) { return a.reponse === v; }).length; };
+  document.getElementById('app-content').innerHTML =
+    '<div class="success"><div class="success-icon">🎉</div><div class="success-title">Merci ' + esc(inv.prenom) + ' !</div>'
+    + '<div class="success-sub">Vos réponses ont bien été enregistrées.<br><br>'
+    + '✔ Toute la plage : ' + (n('oui') + n('si_necessaire')) + ' plage(s)<br>🕒 Certaines heures : ' + n('partiel') + ' plage(s)<br>✘ Non disponible : ' + n('non') + ' plage(s)<br><br>'
+    + 'Le club vous recontactera pour confirmer. Merci pour votre engagement ! 💚<br><br>'
+    + '<button class="btn-submit" style="max-width:320px;margin:0 auto" onclick="location.reload()">Modifier mes réponses</button></div></div>';
+  window.scrollTo(0, 0);
+}
+
+init();
+})();
+</script>
+</body>
+</html>
