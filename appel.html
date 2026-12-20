@@ -14,6 +14,11 @@
    Portage de evenement.html (THEO2) aux couleurs du Hub. RPC : appel_get / appel_set (sql_297).
    Autonome : n'utilise pas hub.css ; js/supabase-client.js fournit le client (aucune clé recopiée). */
 /* v1.1 (20/12/2026) : mention « Évènement du club » pour un évènement interne (sans organisateur). */
+/* v1.2 (20/12/2026, Avenant A — L3) : trois modes d'accès — ?t= invité (lien personnel),
+   ?c= lien collectif (nom obligatoire, téléphone / « parent de » / accord facultatifs, A4–A8),
+   ?r= répondant libre (son lien personnel reçu après inscription) ; affichage d'un évènement
+   sportif (A5). RPC appel_collectif_get / appel_collectif_inscrire / appel_libre_get / appel_libre_set
+   (sql_298). Ajouts seuls. */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
   --vert:#2D7D46;--vert-l:#E7F3EC;--vert-d:#1F5A32;
@@ -66,6 +71,12 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background
 @keyframes spin{to{transform:rotate(360deg)}}
 .affiche img{max-width:100%;max-height:420px;border-radius:12px;border:2px solid var(--gris-m);margin-top:12px}
 .affiche a{font-weight:800;color:var(--vert-d)}
+.ident{padding:14px 18px}
+.ident label{display:block;font-size:13px;font-weight:700;color:var(--gris);margin:8px 0 4px}
+.ident input[type=text],.ident input[type=tel]{width:100%;font-family:inherit;font-size:16px;padding:10px;border:2px solid var(--gris-m);border-radius:10px}
+.ident .accord{display:flex;gap:8px;align-items:flex-start;font-size:13px;font-weight:600;color:var(--ink);margin-top:12px;line-height:1.4}
+.ident .accord input{margin-top:3px;width:18px;height:18px;flex:0 0 auto}
+.lienperso{background:#fff;border:2px dashed var(--vert);border-radius:10px;padding:10px;margin:12px 0;font-size:13px;word-break:break-all;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -87,6 +98,11 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background
 var db = window.SupabaseHub && window.SupabaseHub.client;
 var jeton = new URLSearchParams(location.search).get('t') || '';
 var inv = null, appel = null, evt = null, plages = [], reps = {}, ans = {}, enCours = false;
+// v1.2 : mode d'accès
+var params = new URLSearchParams(location.search);
+var MODE = params.get('c') ? 'c' : params.get('r') ? 'r' : 't';
+if (MODE === 'c') jeton = params.get('c') || ''; else if (MODE === 'r') jeton = params.get('r') || '';
+var evtSport = null, ident = { nom: '', tel: '', parent: '', accord: false };
 
 var esc = function (v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); };
 var MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
@@ -109,6 +125,7 @@ function showError(msg) { document.getElementById('app-content').innerHTML = '<d
 async function init() {
   if (!db) { showError("Le service est momentanément indisponible. Réessayez plus tard."); return; }
   if (!/^[0-9a-f]{64}$/.test(jeton)) { showError("Lien invalide.<br>Utilisez le lien personnel reçu par message, ou contactez le club."); return; }
+  if (MODE !== 't') return initAutre();   // v1.2
   var r = await db.rpc('appel_get', { p_jeton: jeton });
   if (r.error || !r.data) { showError("Ce lien n'est plus valable ou ne correspond à aucune demande.<br>Contactez le club pour recevoir un nouveau lien."); return; }
   inv = r.data.invite; appel = r.data.appel; evt = r.data.evenement; plages = r.data.plages || [];
@@ -116,6 +133,46 @@ async function init() {
   buildAns();
   document.getElementById('header-right').textContent = (inv.prenom || '') + ' ' + (inv.nom || '');
   render();
+}
+
+// v1.2 : lien collectif (?c=) et répondant libre (?r=)
+async function initAutre() {
+  var r = MODE === 'c' ? await db.rpc('appel_collectif_get', { p_jeton: jeton }) : await db.rpc('appel_libre_get', { p_jeton: jeton });
+  if (r.error || !r.data) { showError(MODE === 'c' ? "Ce lien n'est plus actif.<br>Demandez le lien à jour au club." : "Ce lien n'est plus valable.<br>Contactez le club."); return; }
+  appel = r.data.appel; evt = r.data.evenement; evtSport = r.data.evenement_sportif; plages = r.data.plages || [];
+  reps = {}; (r.data.reponses || []).forEach(function (x) { reps[x.plage_id] = x; });
+  if (MODE === 'r') { inv = { prenom: r.data.repondant.nom, nom: '' }; document.getElementById('header-right').textContent = r.data.repondant.nom; }
+  else inv = { prenom: '', nom: '' };
+  buildAns(); render();
+}
+function blocIdentite() {
+  return '<div class="card"><div class="card-header">🙋 Qui êtes-vous ?</div><div class="ident">'
+    + '<label for="id-nom">Prénom et nom *</label><input type="text" id="id-nom" maxlength="80" autocomplete="name" value="' + esc(ident.nom) + '">'
+    + '<label for="id-tel">Téléphone (facultatif)</label><input type="tel" id="id-tel" maxlength="30" autocomplete="tel" value="' + esc(ident.tel) + '">'
+    + '<label for="id-parent">Parent de (facultatif)</label><input type="text" id="id-parent" maxlength="120" placeholder="Prénom et nom de l\'enfant, catégorie" value="' + esc(ident.parent) + '">'
+    + '<label class="accord"><input type="checkbox" id="id-accord"' + (ident.accord ? ' checked' : '') + '> <span>J\'accepte que le MOM enregistre mes coordonnées pour me solliciter à l\'avenir. (Facultatif : sans cet accord, elles ne servent qu\'à cet appel.)</span></label>'
+    + '</div></div>';
+}
+function lierIdentite() {
+  [['id-nom','nom'],['id-tel','tel'],['id-parent','parent']].forEach(function (x) { var el = document.getElementById(x[0]); if (el) el.addEventListener('input', function () { ident[x[1]] = el.value; }); });
+  var a = document.getElementById('id-accord'); if (a) a.addEventListener('change', function () { ident.accord = a.checked; });
+}
+async function submitAutre(btn, answers) {
+  var r;
+  if (MODE === 'c') {
+    if (ident.nom.trim().length < 2) { alert('Indiquez votre prénom et votre nom.'); return false; }
+    r = await db.rpc('appel_collectif_inscrire', { p_jeton: jeton, p_nom: ident.nom.trim(), p_telephone: ident.tel.trim() || null,
+          p_parent_de: ident.parent.trim() || null, p_consentement: !!ident.accord, p_reponses: answers });
+  } else {
+    r = await db.rpc('appel_libre_set', { p_jeton: jeton, p_reponses: answers });
+  }
+  if (r.error) return r.error;
+  if (MODE === 'c') {
+    var perso = location.href.split('?')[0] + '?r=' + r.data.jeton;
+    history.replaceState(null, '', perso);
+    window.__lienPerso = perso; inv = { prenom: ident.nom.trim().split(' ')[0], nom: '' };
+  }
+  return null;
 }
 
 function buildAns() {
@@ -152,6 +209,15 @@ function render() {
     infos += evt.organisateur ? '🤝 Organisé par : ' + esc(evt.organisateur) + '<br>' : '';
     if (!evt.organisateur) infos += '🏠 Évènement du club<br>';   // v1.1 : évènement interne
     infos += '📅 ' + esc(evt.date_fin && evt.date_fin !== evt.date_debut ? 'Du ' + dateLongue(evt.date_debut) + ' au ' + dateLongue(evt.date_fin) : dateLongue(evt.date_debut)) + '<br>';
+  }
+  if (evtSport) {   // v1.2 (A5)
+    infos += '🏉 ' + esc(evtSport.libelle) + '<br>';
+    var dm = evtSport.date_debut ? new Date(evtSport.date_debut).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }) : '';
+    infos += '📅 ' + esc(dateLongue(dm)) + (evtSport.debut_match ? ' · coup d\'envoi ' + esc(fmtH(evtSport.debut_match)) : '') + '<br>';
+    if (evtSport.adversaire) infos += '🆚 ' + esc(evtSport.adversaire) + (evtSport.domicile_exterieur ? ' (' + esc({ domicile: 'à domicile', exterieur: 'à l\'extérieur', neutre: 'terrain neutre' }[evtSport.domicile_exterieur] || evtSport.domicile_exterieur) + ')' : '') + '<br>';
+    else if (evtSport.domicile_exterieur) infos += '🏟 ' + esc({ domicile: 'À domicile', exterieur: 'À l\'extérieur', neutre: 'Terrain neutre' }[evtSport.domicile_exterieur] || evtSport.domicile_exterieur) + '<br>';
+    if (!lieu && evtSport.site) infos += '📍 ' + esc(evtSport.site + (evtSport.ville ? ', ' + evtSport.ville : '')) + '<br>';
+    if (evtSport.rdv_heure || evtSport.rdv_lieu) infos += '⏱ Rendez-vous : ' + esc([fmtH(evtSport.rdv_heure), evtSport.rdv_lieu].filter(Boolean).join(' · ')) + '<br>';
   }
   infos += lieu ? '📍 ' + esc(lieu) + '<br>' : '';
   infos += appel.responsable ? '🙋 Responsable sur place : ' + esc(appel.responsable) + '<br>' : '';
@@ -194,6 +260,10 @@ function render() {
                      : '<div class="intro">Les plages horaires ne sont pas encore définies. Revenez un peu plus tard avec le même lien.</div>')
     + (!clos && plages.length ? '<button class="btn-submit" id="submit-btn">✅ Envoyer mes réponses</button>' : '');
   var b = document.getElementById('submit-btn'); if (b) b.addEventListener('click', submit);
+  if (MODE === 'c' && !clos && plages.length) {   // v1.2 (A4)
+    var intro = document.querySelector('.intro'); if (intro) intro.insertAdjacentHTML('beforebegin', blocIdentite()); lierIdentite();
+  }
+  if (MODE === 'c') { var h = document.querySelector('.hero-name'); if (h) h.textContent = 'Bonjour ! 👋'; }
 }
 
 function collect() {
@@ -222,6 +292,11 @@ async function submit() {
   try { answers = collect(); } catch (e) { alert(e.message); return; }
   if (!answers.length) { alert("Merci de répondre pour au moins une plage avant d'envoyer."); return; }
   enCours = true; btn.disabled = true; btn.innerHTML = '<div class="spinner" style="width:20px;height:20px;border-width:2px;margin:0"></div> Envoi en cours…';
+  if (MODE !== 't') {   // v1.2
+    var errA = await submitAutre(btn, answers);
+    if (errA === false) { enCours = false; btn.disabled = false; btn.innerHTML = '✅ Envoyer mes réponses'; return; }
+    var r = { error: errA };
+  } else
   var r = await db.rpc('appel_set', { p_jeton: jeton, p_reponses: answers });
   if (r.error) {
     enCours = false; btn.disabled = false; btn.innerHTML = '✅ Envoyer mes réponses';
@@ -238,6 +313,8 @@ async function submit() {
     + '<div class="success-sub">Vos réponses ont bien été enregistrées.<br><br>'
     + '✔ Toute la plage : ' + (n('oui') + n('si_necessaire')) + ' plage(s)<br>🕒 Certaines heures : ' + n('partiel') + ' plage(s)<br>✘ Non disponible : ' + n('non') + ' plage(s)<br><br>'
     + 'Le club vous recontactera pour confirmer. Merci pour votre engagement ! 💚<br><br>'
+    + (window.__lienPerso ? '<strong>Gardez ce lien</strong> pour modifier vos réponses plus tard :<div class="lienperso">' + esc(window.__lienPerso) + '</div>'
+        + '<button class="btn-submit" style="max-width:320px;margin:0 auto 12px" onclick="navigator.clipboard&&navigator.clipboard.writeText(window.__lienPerso);this.textContent=\'✔ Lien copié\'">📋 Copier mon lien</button>' : '')
     + '<button class="btn-submit" style="max-width:320px;margin:0 auto" onclick="location.reload()">Modifier mes réponses</button></div></div>';
   window.scrollTo(0, 0);
 }
