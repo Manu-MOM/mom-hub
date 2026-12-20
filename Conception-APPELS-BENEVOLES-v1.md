@@ -421,3 +421,65 @@ Ce sont les points jamais testés dans THEO2.
 - **L1 :** sql_295 + sql_296 appliqués sur feu vert COMMIT ; `vie-evenements.html` v1.0 ; section « Vie du club » du tableau de bord.
 - **L2 :** sql_297 appliqué sur feu vert COMMIT ; `appel.html` v1.0, `appels.html` v1.0, tuile « Appels à bénévoles », `vie-evenements.html` v1.1 (bouton « Lancer un appel »).
 - **Choix mineurs (délégation) :** pages autonomes (HTML + JS en un fichier) ; `hub-nav` thème `carrefour-portail` (aucune modification de `hub-nav.js`) ; `appel.html` sans `hub.css` ; un appel neuf coche par défaut les invitables joignables (téléphone ou mail).
+
+## 10. Avenant A — L3 : appels pour les évènements sportifs (PROPOSÉ AU GEL)
+
+**Origine.** Manu (20/12, « enchaîne »), puis ses réponses : encadrants de la catégorie autorisés ; pour les jeunes, **texte à copier** (SportEasy, groupes WhatsApp de parents) avec **lien collectif + nom saisi**.
+
+**Sondes S15 à S18 (20/12).**
+- Les 24 parents n'ont aucune catégorie, et **aucune table ne relie un parent à un enfant**.
+- Le périmètre d'une catégorie (staff de la catégorie + joueurs majeurs) donne 3 à 13 personnes chez les jeunes (M16 : 6), 101 en SR-M, 51 en SR-F.
+- 460 évènements sportifs à venir, dont 98 en M16.
+- `_b5_categorie_de_evenement(id)` et `puis_je_ecrire_categorie(cat)` donnent les droits d'écriture sur un évènement. C'est déjà la règle de la table `evenements`.
+- `js/evenements-browser.js` (md5 `bb60197c`, v1.64) : les boutons de la fiche sont dans le bloc « (9) ACTIONS » ; les actions sont branchées par `data-action`.
+
+### Décisions proposées
+
+- **A1 — Rattachement.**
+  - Nouvelle colonne `appels.evenement_id` → `evenements(id)` **on delete set null** : si un match est supprimé, l'appel survit, détaché.
+  - Contrainte : un appel n'est jamais rattaché à la fois à un évènement extra-sportif et à un évènement sportif.
+  - Un évènement sportif a **au plus un appel**.
+- **A2 — Qui gère** (Manu).
+  - Admin et bureau comme aujourd'hui.
+  - **En plus**, tout compte qui a le droit de modifier l'évènement sportif (`puis_je_ecrire_categorie(_b5_categorie_de_evenement(evenement_id))`), uniquement pour les appels rattachés à cet évènement.
+  - Ces droits s'ajoutent par une **nouvelle règle d'accès** sur `appels` et `appel_plages`, et par une aide `_appel_peut_gerer(appel)` utilisée par les fonctions de gestion. Ces fonctions sont remplacées avec la **même signature** (pas de doublon de fonction).
+- **A3 — Qui l'encadrant peut inviter.**
+  - Personnes avec un lien personnel, limitées à la **catégorie de l'évènement** : son staff (fiche, fonction ou collectif de la catégorie), ses joueurs majeurs, et les 24 parents (aucun rattachement possible).
+  - Admin et bureau gardent le périmètre complet de D1.
+  - Nouvelle fonction `appel_invitables(appel)` ; l'ancienne `appel_lister_invitables()` reste en place.
+- **A4 — Lien collectif** (Manu).
+  - Chaque appel peut avoir un lien collectif (`appel.html?c=<jeton>`), que l'on active, régénère ou désactive.
+  - Il sert au **texte à copier** pour SportEasy ou un groupe WhatsApp.
+  - Le parent ouvre le lien, saisit **son nom** (obligatoire) et **son téléphone** (facultatif), puis répond aux plages comme un invité.
+  - Il reçoit alors **son propre lien** (`appel.html?r=<jeton>`) pour modifier ses réponses plus tard.
+  - Ses réponses entrent dans la **frise et les listes**, marquées « via lien collectif ».
+  - Garde-fous :
+    - nom de 2 à 80 caractères, au plus 300 répondants par appel ;
+    - lien désactivable ;
+    - mêmes contrôles côté serveur que pour un invité (statut, date limite, horaires dans la plage) ;
+    - la page ne montre jamais les autres répondants.
+  - **Nouvelles tables :** `appel_repondants` (`id`, `appel_id`, `nom`, `telephone`, `jeton`, `date_creation`), `appel_libre_reponses` et `appel_libre_dispos`, sur le modèle de `appel_reponses` et `appel_dispos`. RLS active, aucune règle d'accès : tout passe par les fonctions.
+  - **Nouvelles fonctions :**
+    - côté bénévole (anonyme) : `appel_collectif_get`, `appel_collectif_inscrire`, `appel_libre_get`, `appel_libre_set` ;
+    - côté gestion : `appel_lien_collectif` (activer ou régénérer, désactiver).
+  - `appel_tableau` renvoie en plus `libres[]` et `jeton_collectif`.
+- **A5 — Affichage d'un évènement sportif au bénévole.** Libellé, date et heure, adversaire, domicile ou extérieur, site. `appel_get` et `appel_collectif_get` renvoient en plus `evenement_sportif`.
+- **A6 — Point d'entrée.**
+  - Bouton « 🙋 Bénévoles » dans la fiche d'un évènement sportif modifiable (bloc ACTIONS de `js/evenements-browser.js`, **ajout seul**).
+  - Il ouvre `appels.html?evenement=<id>` : l'appel de ce match s'il existe, sinon un nouvel appel prérempli.
+  - `appels.html` s'ouvre alors aux encadrants (garde de page : admin, bureau ou encadrant). La liste ne montre que les appels que le compte peut gérer, grâce à la protection des lignes.
+  - La tuile du tableau de bord ne change pas.
+- **A7 — Diffusion.**
+  - Bloc « Texte à copier » : message sans lien personnel, avec le **lien collectif**, et un bouton « Copier ».
+  - L'outil ne publie rien sur SportEasy ni sur WhatsApp : c'est l'encadrant qui colle le texte.
+
+### Lots
+
+| Lot | Contenu |
+|---|---|
+| A1 | sql_298 (colonne, contrainte, règles d'accès, aide, 3 tables, fonctions nouvelles et remplacées) — essai à blanc multi-rôles, puis feu vert COMMIT |
+| A2 | `appel.html` v1.2 (`?c=` et `?r=`, évènement sportif) |
+| A3 | `appels.html` v1.1 (évènement sportif, périmètre encadrant, lien collectif, texte à copier, répondants libres dans le suivi) |
+| A4 | `js/evenements-browser.js` v1.65 (bouton + branchement, ajout seul) |
+
+**Hors périmètre :** import et rattachement des parents ; publication automatique sur SportEasy ou WhatsApp ; renommage « Évènements sportifs ».
