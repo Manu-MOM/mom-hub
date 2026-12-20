@@ -25,6 +25,9 @@
     /* v1.3 (20/12/2026, retour de Manu) : deux champs distincts — « Évènement extra-sportif rattaché »
        et « Match rattaché » (exclusifs l'un de l'autre) — et filtre par catégorie sur les matchs
        (catégorie = evenements.categorie_id, sinon celle de l'entente de l'équipe). Remplace l'optgroup v1.2. */
+    /* v1.6 (20/12/2026, retour de Manu : « le filtrage est inactif ») : partie 3, le groupe et la catégorie
+       deviennent de vrais filtres d'affichage (combinables avec la recherche) ; les boutons agissent sur la
+       liste affichée : cocher, décocher, ou ne garder qu'elle. Remplace les bascules ± de v1.0. */
     /* v1.5 (20/12/2026, retour de Manu) : le filtre « Par catégorie » des invités couvre aussi les catégories
        encadrées (fonction_staff active, RPC appel_categories_staff, sql_299) en plus de la catégorie de la fiche.
        Sans la RPC (erreur), repli silencieux sur la catégorie de la fiche. */
@@ -207,13 +210,17 @@
           <div class="ap-sec-body">
             <div class="ap-hint" style="margin-bottom:8px">Staff, parents et joueurs majeurs (les mineurs ne sont jamais proposés). Retirer un invité efface ses réponses.</div>
             <div class="ap-inv-tools">
-              <button type="button" class="ap-btn ap-btn--sm" data-q="tous">Tous</button>
-              <button type="button" class="ap-btn ap-btn--sm" data-q="aucun">Aucun</button>
-              <button type="button" class="ap-btn ap-btn--sm" data-q="staff">± Staff</button>
-              <button type="button" class="ap-btn ap-btn--sm" data-q="parent">± Parents</button>
-              <button type="button" class="ap-btn ap-btn--sm" data-q="joueur_majeur">± Joueurs majeurs</button>
-              <select id="inv-cat" class="ap-btn ap-btn--sm"><option value="">± Par catégorie…</option></select>
+              <select id="inv-grp" class="ap-btn ap-btn--sm" title="Filtrer par groupe">   <!-- v1.6 -->
+                <option value="">Tous les groupes</option><option value="staff">Staff</option><option value="parent">Parents</option><option value="joueur_majeur">Joueurs majeurs</option>
+              </select>
+              <select id="inv-cat" class="ap-btn ap-btn--sm" title="Filtrer par catégorie"><option value="">Toutes catégories</option></select>
               <input type="text" id="inv-search" class="ap-btn ap-btn--sm" placeholder="Rechercher un nom" style="min-width:160px">
+            </div>
+            <div class="ap-inv-tools">   <!-- v1.6 : actions sur la liste affichée -->
+              <span class="ap-hint" id="inv-aff"></span>
+              <button type="button" class="ap-btn ap-btn--sm" data-q="cocher">Cocher la liste</button>
+              <button type="button" class="ap-btn ap-btn--sm" data-q="decocher">Décocher la liste</button>
+              <button type="button" class="ap-btn ap-btn--sm" data-q="seuls" title="Décoche tous les autres">Inviter uniquement cette liste</button>
             </div>
             <div class="ap-inv-grid" id="inv-grid"></div>
             <div style="margin-top:10px"><button type="button" class="ap-btn ap-btn--primary" id="inv-save">Enregistrer les invités</button></div>
@@ -679,14 +686,22 @@
       });
       var cats = {}; (invitables || []).forEach(function (p) { (p.cats || []).forEach(function (c) { cats[c] = 1; }); });   // v1.5
       var oc = (invitables && invitables.ordreCat) || {};
-      $('inv-cat').innerHTML = '<option value="">± Par catégorie…</option>' + Object.keys(cats).sort(function (a, b) { return (oc[a] || 0) - (oc[b] || 0) || (a < b ? -1 : 1); }).map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+      var garde = $('inv-cat').value;   // v1.6
+      $('inv-cat').innerHTML = '<option value="">Toutes catégories</option>' + Object.keys(cats).sort(function (a, b) { return (oc[a] || 0) - (oc[b] || 0) || (a < b ? -1 : 1); }).map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+      if (garde && cats[garde]) $('inv-cat').value = garde;
       dessinerGrille();
     }
+    function affiches() {   // v1.6 : invités correspondant aux filtres (groupe, catégorie, recherche)
+      var f = ($('inv-search').value || '').trim().toLowerCase(), g = $('inv-grp').value, c = $('inv-cat').value;
+      return (invitables || []).filter(function (p) {
+        return (!f || (p.nom + ' ' + p.prenom).toLowerCase().indexOf(f) >= 0)
+          && (!g || p.groupe === g) && (!c || (p.cats || []).indexOf(c) >= 0);
+      });
+    }
     function dessinerGrille() {
-      var f = ($('inv-search').value || '').trim().toLowerCase();
-      $('inv-grid').innerHTML = (invitables || []).filter(function (p) {
-        return !f || (p.nom + ' ' + p.prenom).toLowerCase().indexOf(f) >= 0;
-      }).map(function (p) {
+      var vus = affiches();
+      $('inv-aff').textContent = vus.length + ' affiché(s)' + (vus.length < (invitables || []).length ? ' sur ' + (invitables || []).length : '') + ' :';
+      $('inv-grid').innerHTML = vus.map(function (p) {
         var joint = p.telephone || p.email;
         return '<label><input type="checkbox" data-p="' + esc(p.personne_id) + '"' + (coche[p.personne_id] ? ' checked' : '') + '> '
           + esc(p.nom + ' ' + p.prenom) + ' <small>' + esc(GROUPE[p.groupe] || p.groupe) + ((p.cats || []).length ? ' · ' + esc(p.cats.join(', ')) : '') + (joint ? '' : ' · ⚠ sans contact') + '</small></label>';
@@ -696,21 +711,16 @@
     function majCompteur() { var n = Object.keys(coche).filter(function (k) { return coche[k]; }).length; $('inv-count').textContent = n + ' sélectionné(s) sur ' + (invitables || []).length + ' · ' + T.invites.length + ' enregistré(s)'; }
     $('inv-grid').addEventListener('change', function (e) { var c = e.target.closest('[data-p]'); if (c) { coche[c.getAttribute('data-p')] = c.checked; majCompteur(); } });
     $('inv-search').addEventListener('input', dessinerGrille);
-    function basculer(filtre) {
-      var cible = (invitables || []).filter(filtre);
-      var tousCoches = cible.length && cible.every(function (p) { return coche[p.personne_id]; });
-      cible.forEach(function (p) { coche[p.personne_id] = !tousCoches; });
-      dessinerGrille();
-    }
-    document.querySelectorAll('[data-q]').forEach(function (b) {
+    document.querySelectorAll('[data-q]').forEach(function (b) {   // v1.6 : actions sur la liste affichée
       b.addEventListener('click', function () {
-        var q = b.getAttribute('data-q');
-        if (q === 'tous') { (invitables || []).forEach(function (p) { coche[p.personne_id] = true; }); dessinerGrille(); }
-        else if (q === 'aucun') { coche = {}; dessinerGrille(); }
-        else basculer(function (p) { return p.groupe === q; });
+        var q = b.getAttribute('data-q'), vus = affiches();
+        if (q === 'seuls') coche = {};
+        vus.forEach(function (p) { coche[p.personne_id] = q !== 'decocher'; });
+        dessinerGrille();
       });
     });
-    $('inv-cat').addEventListener('change', function () { var c = $('inv-cat').value; if (c) basculer(function (p) { return (p.cats || []).indexOf(c) >= 0; }); $('inv-cat').value = ''; });
+    $('inv-grp').addEventListener('change', dessinerGrille);
+    $('inv-cat').addEventListener('change', dessinerGrille);
     $('inv-save').addEventListener('click', function () {
       var ids = Object.keys(coche).filter(function (k) { return coche[k]; });
       var retires = T.invites.filter(function (i) { return ids.indexOf(i.personne_id) < 0 && i.reponses.length; });
