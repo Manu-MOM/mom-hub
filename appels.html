@@ -22,6 +22,9 @@
     /* v1.2 (20/12/2026, retour de Manu : « l'appel ne peut pas se faire pour un évènement sportif ») :
        le menu de rattachement propose aussi les matchs à venir (90 jours) pour l'admin et le bureau ;
        un match qui a déjà son appel ouvre cet appel au lieu d'en créer un second. Ajouts seuls. */
+    /* v1.3 (20/12/2026, retour de Manu) : deux champs distincts — « Évènement extra-sportif rattaché »
+       et « Match rattaché » (exclusifs l'un de l'autre) — et filtre par catégorie sur les matchs
+       (catégorie = evenements.categorie_id, sinon celle de l'entente de l'équipe). Remplace l'optgroup v1.2. */
     body.auth-pending { visibility: hidden; }
     body.auth-staff .user-action { display: inline-flex; }
     .ap-layout { max-width: 1080px; margin: 0 auto; padding: 24px 24px 60px; position: relative; z-index: 2; }
@@ -144,6 +147,14 @@
             <label for="f-evt">Évènement extra-sportif rattaché</label>
             <select id="f-evt"></select>
             <div class="ap-hint">Facultatif. Le titre, les dates, le descriptif et l'affiche de l'évènement sont montrés aux bénévoles.</div>
+          </div>
+          <div class="ap-field" id="f-match-wrap">
+            <label for="f-match">Match rattaché</label>
+            <div class="ap-row" style="gap:8px">
+              <select id="f-match-cat" style="flex:0 0 170px"><option value="">Toutes catégories</option></select>
+              <select id="f-match" style="flex:1;min-width:200px"></select>
+            </div>
+            <div class="ap-hint">Facultatif : matchs des 90 prochains jours. Un appel est rattaché soit à un évènement extra-sportif, soit à un match. Les bénévoles voient la date, l'adversaire et le lieu du match.</div>
           </div>
           <div class="ap-field"><label for="f-titre">Titre *</label><input type="text" id="f-titre" maxlength="200" placeholder="Ex. Tenue de la buvette — tournoi M10"></div>
           <div class="ap-row">
@@ -291,7 +302,7 @@
     function rpcErr(r) { if (r.error) throw new Error(r.error.message); return r.data; }
 
     // ---------- État ----------
-    var matchs = [];   // v1.2 : matchs à venir proposés au rattachement
+    var matchs = [], matchCats = [];   // v1.2 / v1.3 : matchs à venir proposés au rattachement + catégories présentes
     var vies = [], invitables = null, courantId = null, T = null, modeDiff = 'demande';
 
     async function chargerVies() {
@@ -299,9 +310,19 @@
       vies = r.error ? [] : (r.data || []);
       if (gestionComplete) {   // v1.2
         var lim = new Date(Date.now() + 90 * 864e5).toISOString();
-        var rm = await db.from('evenements').select('id,libelle,date_debut').eq('type_evenement', 'competition').neq('etat', 'annule')
+        var rm = await db.from('evenements').select('id,libelle,date_debut,categorie_id,equipe_id').eq('type_evenement', 'competition').neq('etat', 'annule')
           .gte('date_debut', new Date().toISOString()).lte('date_debut', lim).order('date_debut', { ascending: true }).limit(300);
         matchs = rm.error ? [] : (rm.data || []);
+      }
+      if (matchs.length) {   // v1.3 : catégorie de chaque match (évènement, sinon entente de l'équipe)
+        var rq = await Promise.all([db.from('categories').select('id,code,ordre_tri'), db.from('equipes').select('id,entente_id'), db.from('ententes').select('id,categorie_id')]);
+        var catsL = rq[0].data || [], eq = {}, en = {};
+        (rq[1].data || []).forEach(function (x) { eq[x.id] = x.entente_id; });
+        (rq[2].data || []).forEach(function (x) { en[x.id] = x.categorie_id; });
+        var codeCat = {}; catsL.forEach(function (c) { codeCat[c.id] = c; });
+        matchs.forEach(function (m) { var cid = m.categorie_id || en[eq[m.equipe_id]]; m.cat = codeCat[cid] || null; });
+        var vus = {}; matchCats = matchs.filter(function (m) { if (!m.cat || vus[m.cat.id]) return false; vus[m.cat.id] = 1; return true; })
+          .map(function (m) { return m.cat; }).sort(function (a, b) { return (a.ordre_tri || 0) - (b.ordre_tri || 0); });
       }
     }
     async function chargerInvitables() {
@@ -351,9 +372,8 @@
         return '<option value="' + esc(v.id) + '">' + esc(dateCourte(v.date_debut) + ' — ' + v.titre + (v.statut === 'annule' ? ' (annulé)' : '')) + '</option>';
       }).join('');
       $('f-evt').innerHTML = opts;
-      if (matchs.length) $('f-evt').innerHTML += '<optgroup label="Matchs à venir (90 jours)">' + matchs.map(function (m) {   // v1.2
-        return '<option value="M:' + esc(m.id) + '">🏉 ' + esc(new Date(m.date_debut).toLocaleDateString('fr-FR') + ' — ' + m.libelle) + '</option>';
-      }).join('') + '</optgroup>';
+      $('f-match-cat').innerHTML = '<option value="">Toutes catégories</option>' + matchCats.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.code) + '</option>'; }).join('');   // v1.3
+      remplirMatchs();
       $('f-evt').value = a && a.vie_evenement_id ? a.vie_evenement_id : '';
       var staff = (invitables || []).filter(function (p) { return p.groupe === 'staff'; });
       var resp = a && a.responsable_id;
@@ -393,11 +413,21 @@
       majContexte();   // v1.1
     }
 
-    $('f-evt').addEventListener('change', function () {   // v1.2 : titre prérempli pour un match
-      var v = $('f-evt').value; if (courantId || v.indexOf('M:') !== 0) return;
-      var m = matchs.find(function (x) { return 'M:' + x.id === v; });
-      if (m && (!$('f-titre').value.trim() || /^Bénévoles — /.test($('f-titre').value))) $('f-titre').value = 'Bénévoles — ' + m.libelle;
+    function remplirMatchs() {   // v1.3 : liste des matchs filtrée par catégorie
+      var c = $('f-match-cat').value, garde = $('f-match').value;
+      $('f-match').innerHTML = '<option value="">— Aucun —</option>' + matchs.filter(function (m) { return !c || (m.cat && m.cat.id === c); }).map(function (m) {
+        return '<option value="' + esc(m.id) + '">' + esc(new Date(m.date_debut).toLocaleDateString('fr-FR') + (m.cat ? ' · ' + m.cat.code : '') + ' — ' + m.libelle) + '</option>';
+      }).join('');
+      if (garde && $('f-match').querySelector('option[value="' + garde + '"]')) $('f-match').value = garde;
+    }
+    $('f-match-cat').addEventListener('change', remplirMatchs);
+    $('f-match').addEventListener('change', function () {   // v1.3 : exclusif avec l'évènement extra-sportif + titre prérempli
+      var m = matchs.find(function (x) { return x.id === $('f-match').value; });
+      if (!m) return;
+      $('f-evt').value = '';
+      if (!$('f-titre').value.trim() || /^Bénévoles — /.test($('f-titre').value)) $('f-titre').value = 'Bénévoles — ' + m.libelle;
     });
+    $('f-evt').addEventListener('change', function () { if ($('f-evt').value) $('f-match').value = ''; });   // v1.3
     $('f-evt').addEventListener('change', function () {
       if (courantId || $('f-titre').value.trim()) return;
       var v = vies.find(function (x) { return x.id === $('f-evt').value; });
@@ -435,6 +465,7 @@
     function majContexte() {
       var es = (T && T.evenement_sportif) || matchEnCours;
       $('f-evt').closest('.ap-field').style.display = (es || !gestionComplete) ? 'none' : '';
+      $('f-match-wrap').style.display = (es || !gestionComplete || (T && T.evenement)) ? 'none' : '';   // v1.3
       if (T && T.evenement_sportif) {
         var d = T.evenement_sportif.date_debut ? new Date(T.evenement_sportif.date_debut).toLocaleDateString('fr-FR') : '';
         $('d-sous').textContent = '🏉 ' + T.evenement_sportif.libelle + (d ? ' (' + d + ')' : '') + ' · ' + T.invites.length + ' invité(s) · ' + T.libres.length + ' via lien collectif · ' + T.plages.length + ' plage(s)';
@@ -521,7 +552,7 @@
           statut: $('f-statut').value,
           notes_internes: $('f-notes').value.trim() || null
         };
-        var vSel = $('f-evt').value;   // v1.2 : match choisi dans le menu
+        var vSel = $('f-match').value ? 'M:' + $('f-match').value : '';   // v1.3 : champ « Match rattaché »
         if (!courantId && vSel.indexOf('M:') === 0) {
           var mid = vSel.slice(2);
           var exm = await db.from('appels').select('id').eq('evenement_id', mid).limit(1);
