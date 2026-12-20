@@ -25,6 +25,9 @@
     /* v1.3 (20/12/2026, retour de Manu) : deux champs distincts — « Évènement extra-sportif rattaché »
        et « Match rattaché » (exclusifs l'un de l'autre) — et filtre par catégorie sur les matchs
        (catégorie = evenements.categorie_id, sinon celle de l'entente de l'équipe). Remplace l'optgroup v1.2. */
+    /* v1.5 (20/12/2026, retour de Manu) : le filtre « Par catégorie » des invités couvre aussi les catégories
+       encadrées (fonction_staff active, RPC appel_categories_staff, sql_299) en plus de la catégorie de la fiche.
+       Sans la RPC (erreur), repli silencieux sur la catégorie de la fiche. */
     /* v1.4 (20/12/2026, retour de Manu) : libellé « Évènement sportif rattaché » ; filtre par catégorie
        dans la liste des appels (catégorie de l'évènement sportif ; « Vie du club / sans match » sinon). */
     body.auth-pending { visibility: hidden; }
@@ -332,6 +335,19 @@
       if (invitables) return invitables;
       invitables = rpcErr(courantId ? await db.rpc('appel_invitables', { p_appel: courantId })   // v1.1
                                     : (gestionComplete ? await db.rpc('appel_lister_invitables') : { data: [] })) || [];
+      // v1.5 : catégories de chaque invité = fiche + catégories encadrées (fonction_staff)
+      var ordre = {}, parP = {};
+      try {
+        var rs = await Promise.all([db.from('categories').select('code,ordre_tri'),
+          courantId ? db.rpc('appel_categories_staff', { p_appel: courantId }) : db.rpc('appel_categories_staff')]);
+        (rs[0].data || []).forEach(function (c) { ordre[c.code] = c.ordre_tri || 0; });
+        if (!rs[1].error) (rs[1].data || []).forEach(function (x) { (parP[x.personne_id] = parP[x.personne_id] || []).push(x.categorie_code); });
+      } catch (e) { /* repli : catégorie de la fiche seule */ }
+      invitables.forEach(function (p) {
+        var s = {}; if (p.categorie_code) s[p.categorie_code] = 1; (parP[p.personne_id] || []).forEach(function (c) { s[c] = 1; });
+        p.cats = Object.keys(s).sort(function (a, b) { return (ordre[a] || 0) - (ordre[b] || 0) || (a < b ? -1 : 1); });
+      });
+      invitables.ordreCat = ordre;
       return invitables;
     }
 
@@ -661,8 +677,9 @@
         // D1 : par défaut, tous les invitables joignables sont cochés (premier passage seulement)
         coche[p.personne_id] = dejaInvites ? T.invites.some(function (i) { return i.personne_id === p.personne_id; }) : !!(p.telephone || p.email);
       });
-      var cats = {}; (invitables || []).forEach(function (p) { if (p.categorie_code) cats[p.categorie_code] = 1; });
-      $('inv-cat').innerHTML = '<option value="">± Par catégorie…</option>' + Object.keys(cats).sort().map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+      var cats = {}; (invitables || []).forEach(function (p) { (p.cats || []).forEach(function (c) { cats[c] = 1; }); });   // v1.5
+      var oc = (invitables && invitables.ordreCat) || {};
+      $('inv-cat').innerHTML = '<option value="">± Par catégorie…</option>' + Object.keys(cats).sort(function (a, b) { return (oc[a] || 0) - (oc[b] || 0) || (a < b ? -1 : 1); }).map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
       dessinerGrille();
     }
     function dessinerGrille() {
@@ -672,7 +689,7 @@
       }).map(function (p) {
         var joint = p.telephone || p.email;
         return '<label><input type="checkbox" data-p="' + esc(p.personne_id) + '"' + (coche[p.personne_id] ? ' checked' : '') + '> '
-          + esc(p.nom + ' ' + p.prenom) + ' <small>' + esc(GROUPE[p.groupe] || p.groupe) + (p.categorie_code ? ' · ' + esc(p.categorie_code) : '') + (joint ? '' : ' · ⚠ sans contact') + '</small></label>';
+          + esc(p.nom + ' ' + p.prenom) + ' <small>' + esc(GROUPE[p.groupe] || p.groupe) + ((p.cats || []).length ? ' · ' + esc(p.cats.join(', ')) : '') + (joint ? '' : ' · ⚠ sans contact') + '</small></label>';
       }).join('') || '<div class="ap-empty">Aucun résultat.</div>';
       majCompteur();
     }
@@ -693,7 +710,7 @@
         else basculer(function (p) { return p.groupe === q; });
       });
     });
-    $('inv-cat').addEventListener('change', function () { var c = $('inv-cat').value; if (c) basculer(function (p) { return p.categorie_code === c; }); $('inv-cat').value = ''; });
+    $('inv-cat').addEventListener('change', function () { var c = $('inv-cat').value; if (c) basculer(function (p) { return (p.cats || []).indexOf(c) >= 0; }); $('inv-cat').value = ''; });
     $('inv-save').addEventListener('click', function () {
       var ids = Object.keys(coche).filter(function (k) { return coche[k]; });
       var retires = T.invites.filter(function (i) { return ids.indexOf(i.personne_id) < 0 && i.reponses.length; });
