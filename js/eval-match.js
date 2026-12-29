@@ -681,7 +681,7 @@
     var pris = {};
     lireMoments().forEach(function (m) { pris[m.minute] = true; });
     z.innerHTML = '<details' + (z.querySelector('details[open]') ? ' open' : '') + '><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600">'
-      + 'Choisir dans ses ' + L.length + ' action' + (L.length > 1 ? 's' : '') + ' du match</summary>'
+      + 'Choisir parmi ses actions du match (' + L.length + ')</summary>'
       + (actif ? '' : '<p class="ev-note" style="margin:0 0 .4rem">Ajoute d’abord le lien VEO du match pour pouvoir cocher.</p>')
       + '<div style="max-height:300px;overflow:auto">' + L.map(function (l) {
         var m = momentDe(l, ctx), g = CodageRef.geste(l.oid);
