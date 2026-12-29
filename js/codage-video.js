@@ -1,6 +1,7 @@
 /* =====================================================================
  * codage-video.js — Codage vidéo du match (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.1 — 29 décembre 2026 — titre court (nom de l'adversaire seul)
  * Version : v1.0 — 29 décembre 2026 — CODAGE-VIDEO, lots L2 et L3
  *   FAIT FOI Conception-CODAGE-VIDEO-v1.md (gelé par Manu le 29/12/2026),
  *   sql_300, supabase-client v2.04, codage-ref.js v1.0, feuille-ffr.js v1.0.
@@ -288,8 +289,8 @@ const echec=t=>{document.body.classList.remove('auth-pending');$('page').hidden=
  const refus=[];await vidangeInit(refus);relire=file().length>0;
  const r=await HUB().codageVideo('codage_video_lire',{p_evenement_id:EVT});
  if(!r.ok){echec(r.refus?r.error:'Le Hub ne répond pas. Vérifie ta connexion, puis recharge la page.');return}
- const m=r.data.match;document.title='Codage vidéo · '+(m.adversaire||m.libelle||'match');
- $('titre').textContent='Codage vidéo : '+(m.adversaire||m.libelle||'match');
+ const m=r.data.match;const adv=m.adversaire||((m.libelle||'').split(/\bVS\b/i)[1]||m.libelle||'match').trim();document.title='Codage vidéo · '+adv;
+ $('titre').textContent='Codage vidéo : '+adv;$('titre').title=m.libelle||'';
  $('soustitre').textContent=[m.categorie,m.niveau,m.date?m.date.split('-').reverse().join('/'):''].filter(Boolean).join(' · ');
  $('versEval').href='eval-match.html?evenement='+EVT;
  try{const f=localStorage.getItem(DER);if(f)$('derniere').textContent='Dernier fichier ouvert : '+f}catch(_){}
