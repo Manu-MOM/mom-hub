@@ -6,6 +6,17 @@
  *   - 6a/6b/6c-1 : déjà livrés (squelette, navigation, vivier)
  *   - 6c-2/6c-3 : Vue Liste éditable + Popover Picker (CETTE VERSION)
  *
+ * Version : 4.01 — Codage vidéo : accès, rapport, nettoyage (29 déc. 2026)
+ *   v4.01 : CODAGE-VIDEO (FAIT FOI Conception-CODAGE-VIDEO-v1, gelé par Manu
+ *           le 29/12/2026 ; lots L2 et L5). Onglet Suivi : bouton « Coder sur
+ *           la vidéo » (codage-video.html), masqué en école de rugby (D13).
+ *           Libellés des nouveaux codes via js/codage-ref.js. Rapport : deux
+ *           sections, « Gestes notés » (match codé sur la vidéo seulement,
+ *           D12) et « Jeu collectif ». Le champ « Temps VEO » et le bouton
+ *           « Clips VEO » disparaissent des matchs codés sur la vidéo ; ils
+ *           restent sur les autres jusqu'à la recette (D2). Chrono et minute
+ *           manuelle inchangés. Import FFR inchangé.
+ *
  * Version : 4.00 — Nom du fichier d'export : date + adversaire (17 déc. 2026)
  *   v4.00 : NOM-FICHIER-EXPORT (demande Manu 17/12/2026 : nom de fichier
  *           plus lisible). Le PNG exporté s'appelle désormais
@@ -2608,6 +2619,10 @@
           return { libelle: lib, icone: t.o.icone || '' };
         }
       }
+      // v4.01 — codes du codage vidéo (js/codage-ref.js).
+      if (window.CodageRef && window.CodageRef.estNouveau(observableId)) {
+        return { libelle: window.CodageRef.libelle(observableId), icone: '🎬' };
+      }
       if (observableId.indexOf('obs-B-') === 0 && this.catB) {
         for (var cle in this.catB) {
           var liste = this.catB[cle];
@@ -3115,11 +3130,25 @@
               '<span style="margin-left:10px;font-size:12px;color:#8a96a3;">aide au visionnage · Avants · 3/4 · 9-10-15</span>' +
             '</div>'
           : '') +
+        // v4.01 — CODAGE-VIDEO : page de codage, vidéo intégrée.
+        (evtId
+          ? '<div id="suivi-codage-video" style="margin:8px 18px 0;">' +
+              '<a href="codage-video.html?evenement=' + encodeURIComponent(evtId) + '" target="_blank" rel="noopener"' +
+              ' style="display:inline-block;padding:12px 16px;border-radius:10px;background:#f0c44c;color:#13261b;text-decoration:none;font-weight:700;">' +
+              '🎬 Coder sur la vidéo</a>' +
+              '<span style="margin-left:10px;font-size:12px;color:#8a96a3;">avec le fichier téléchargé depuis VEO</span>' +
+            '</div>'
+          : '') +
         '<div id="suivi-score" class="suivi-score">' + _scoreHTML() + '</div>' +
         '<div id="suivi-chrono-host" class="suivi-chrono"><div class="view-suivi__hint">Chargement du chrono…</div></div>' +
         '<div id="suivi-palette"></div>' +
         '<div id="suivi-historique" class="suivi-historique"></div>' +
       '</div>';
+
+    SuiviRegl.charger(function () {   // v4.01 (D13) — pas de codage vidéo en école de rugby
+      var cv = document.getElementById('suivi-codage-video');
+      if (cv && _estEcoleDeRugby()) cv.hidden = true;
+    });
 
     // Toggle d'habillage MOM / entente — ne change QUE le cadre. Re-rend
     // la vue suivi pour réappliquer l'habillage.
@@ -4321,6 +4350,7 @@
     var ftech = [];       // v3.77 — en-avant / passe en avant
     var pied = [];        // v3.80 — jeu au pied {l, o}
     var marq = [];        // v3.90 — actions marquantes (lignes)
+    var collec = [];      // v4.01 — 22 m, maul, renvoi, en-but (codage vidéo)
     var idMarq = 'rapport-marq' + suffix;
     var idPied = 'rapport-pied' + suffix;
     var idFtech = 'rapport-ftech' + suffix;
@@ -4339,6 +4369,11 @@
       if (oid === 'obs-A-substitution') {
         subs.push(l);
         continue;
+      }
+      // v4.01 — codes du codage vidéo : sections dédiées (cartons bleus et drops ratés : familles).
+      if (window.CodageRef && window.CodageRef.estNouveau(oid) && oid !== 'obs-A-bleu' && oid !== 'obs-A-drop-rate') {
+        if (window.CodageRef.lire(oid).ty === 'co') collec.push(l);
+        continue;   // gestes : _rapportGestesHTML relit toutes les lignes
       }
       // v3.76 — fautes : section dédiée (type × équipe, par joueur).
       if (oid.indexOf(_PREFIXE_FAUTE) === 0) { fautes.push(l); continue; }
@@ -4424,6 +4459,8 @@
 
     // v3.74 (L5) — CONQUÊTE détaillée : par phase, issue × lanceur.
     html += _rapportConqueteHTML(conq, nomNous, nomAdv);
+
+    html += _rapportCollectifHTML(collec, nomNous, nomAdv) + _rapportGestesHTML(eff, nomNous, nomAdv);   // v4.01
 
     // v3.76 — FAUTES (libellés de la pioche, noms : asynchrones).
     if (fautes.length) {
@@ -4608,6 +4645,49 @@
   }
   // Rapport : par équipe, contexte × tentés / réussis (%) / moyens / ratés,
   // puis la répartition par nature. Synchrone.
+  // v4.01 — CODAGE-VIDEO : jeu collectif (entrées dans les 22, maul, renvoi, en-but).
+  function _rapportCollectifHTML(collec, nomNous, nomAdv) {
+    if (!collec.length) return '';
+    var R = window.CodageRef, h = '<section class="rapport-bloc"><h4 class="rapport-bloc__titre">🎬 Jeu collectif</h4>' +
+      '<table class="rapport-tab"><thead><tr><th>Action</th><th>' + escapeHtml(nomNous || 'Nous') + '</th><th>' + escapeHtml(nomAdv || 'Adv.') + '</th></tr></thead><tbody>';
+    [5, 2, 3, 4].forEach(function (i) {
+      R.CO[i][3].forEach(function (oid, k) {
+        var a = collec.filter(function (l) { return l.observable_id === oid; });
+        if (!a.length) return;
+        var adv = a.filter(function (l) { return l.equipe_concernee === 'adverse'; }).length;
+        h += '<tr><td>' + escapeHtml(R.CO[i][0] + ' : ' + R.CO[i][2][k].toLowerCase()) + '</td><td class="rapport-tab__n">' +
+             (a.length - adv) + '</td><td class="rapport-tab__n">' + adv + '</td></tr>';
+      });
+    });
+    return h + '</tbody></table></section>';
+  }
+  // v4.01 — gestes notés (niveaux 0 à 3), match codé sur la vidéo seulement (D12).
+  // Bilan d'équipe : pas de classement entre joueurs (D10).
+  function _rapportGestesHTML(eff, nomNous, nomAdv) {
+    var R = window.CodageRef, n = 0, corps = '';
+    if (!R) return '';
+    [['notre', nomNous || 'Nous'], ['adverse', nomAdv || 'Adversaire']].forEach(function (eq) {
+      var t = {};
+      eff.forEach(function (l) {
+        if (l.source_saisie !== 'video' || (l.equipe_concernee === 'adverse') !== (eq[0] === 'adverse')) return;
+        var g = R.geste(l.observable_id);
+        if (!g) return;
+        if (!t[g.h]) t[g.h] = [0, 0, 0, 0];
+        t[g.h][g.k] += 1; n += 1;
+      });
+      var hs = Object.keys(t);
+      if (!hs.length) return;
+      corps += '<table class="rapport-tab"><thead><tr><th>' + escapeHtml(eq[1]) + '</th><th>0</th><th>1</th><th>2</th><th>3</th><th>2 ou 3</th></tr></thead><tbody>' +
+        hs.map(function (h) {
+          var c = t[h], tot = c[0] + c[1] + c[2] + c[3];
+          return '<tr><td>' + escapeHtml(R.H[h][0]) + '</td>' + c.map(function (x) { return '<td class="rapport-tab__n">' + x + '</td>'; }).join('') +
+                 '<td class="rapport-tab__n">' + (c[2] + c[3]) + ' sur ' + tot + ' (' + Math.round(100 * (c[2] + c[3]) / tot) + ' %)</td></tr>';
+        }).join('') + '</tbody></table>';
+    });
+    if (!n) return '';
+    return '<section class="rapport-bloc"><h4 class="rapport-bloc__titre">🎬 Gestes notés <span class="rapport-bloc__n">(' + n + ')</span></h4>' +
+           '<p class="view-suivi__hint" style="text-align:left">Niveau 2 = ce qu\'on attend, 3 = l\'action crée un avantage.</p>' + corps + '</section>';
+  }
   function _rapportPiedHTML(pied, nomNous, nomAdv) {
     var html = '';
     [['notre', nomNous || 'Nous'], ['adverse', nomAdv || 'Adversaire']].forEach(function (eq) {
@@ -6462,6 +6542,10 @@
 
   // Barre « Saisie » en tête de palette : bascule chrono / manuel et, en
   // manuel, minute + période.
+  // v4.01 (D2) — match codé sur la vidéo : l'ancien outillage VEO n'a plus lieu d'être.
+  function _codeSurVideo() {
+    return (SuiviChrono.lignes || []).some(function (l) { return l && l.annule !== true && l.source_saisie === 'video'; });
+  }
   function _barreModeHTML() {
     var mode = _modeSaisie();
     var h = '<div class="suivi-palette" style="margin-top:12px">';
@@ -6478,14 +6562,14 @@
     h += '<button type="button" class="suivi-chrono__btn" id="saisie-veo">🎥 VEO' + (_veoPret(evtB) ? ' ✓' : '') + '</button>';
     // v3.82 — import des clips VEO + file « à compléter ».
     var nbAf = _veoCompter(evtB, 'a_completer') + _veoCompter(evtB, 'a_qualifier');
-    h += '<button type="button" class="suivi-chrono__btn" id="saisie-veo-clips">🎥 Clips VEO' + (nbAf ? ' (' + nbAf + ' à traiter)' : '') + '</button>';
+    if (!_codeSurVideo()) h += '<button type="button" class="suivi-chrono__btn" id="saisie-veo-clips">🎥 Clips VEO' + (nbAf ? ' (' + nbAf + ' à traiter)' : '') + '</button>';
     h += '</div>';
     if (mode === 'manuel') {
       var m = SuiviSaisie.minute;
       var per = SuiviSaisie.periode || ((typeof m === 'number') ? _periodeDeMinute(m) : 1);
       h += '<div class="suivi-chrono__config" style="max-width:none;margin-top:12px">';
       // v3.81 — temps VEO (si les coups d'envoi sont réglés) → minute + période.
-      if (_veoPret(evtB)) {
+      if (_veoPret(evtB) && !_codeSurVideo()) {
         h += '<div class="suivi-chrono__config-row"><label for="saisie-tveo">Temps VEO (mm:ss)</label>' +
                '<input id="saisie-tveo" type="text" inputmode="numeric" placeholder="ex. 41:27" value="' +
                escapeHtml(typeof SuiviSaisie.tvideo === 'number' ? _fmtTempsVeo(SuiviSaisie.tvideo) : '') +
@@ -6497,7 +6581,7 @@
       h += '<div class="suivi-chrono__config-row"><label for="saisie-periode">Période</label>' +
              '<select id="saisie-periode" style="' + _STYLE_SELECT + '">' + _optionsPeriodes(per) + '</select></div>';
       h += '<div class="view-suivi__hint" style="text-align:left">' +
-           (_veoPret(evtB) ? 'Tape le temps affiché par le lecteur VEO : minute et période se calculent seules (temps mémorisé sur l\'action). Ou saisis directement la minute. ' : '') +
+           (_veoPret(evtB) && !_codeSurVideo() ? 'Tape le temps affiché par le lecteur VEO : minute et période se calculent seules (temps mémorisé sur l\'action). Ou saisis directement la minute. ' : '') +
            'Minute du match en continu (2ᵉ mi-temps de 35\' : 36\', 37\'…). ' +
            'La période est proposée d\'après la minute ; corrige-la pour le temps additionnel.</div>';
       h += '</div>';
