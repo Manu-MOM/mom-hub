@@ -1,6 +1,15 @@
 /* =====================================================================
  * eval-match.js — Saisie des évals match (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.11 — 29 décembre 2026 — CODAGE-VIDEO, lot L4
+ *   FAIT FOI Conception-CODAGE-VIDEO-v1.md (D9, D10), sql_300,
+ *   supabase-client v2.04, js/codage-ref.js v1.0.
+ *   v1.11 : sous « Revoir tes actions », les actions vidéo du joueur : le
+ *          coach coche celles à montrer (5 au plus), minute et libellé se
+ *          remplissent seuls (5 s avant l'action, 12 s pour des points) et
+ *          restent modifiables. « Repères du suivi » : gestes par habileté,
+ *          seulement pour un match codé sur la vidéo (D12). Aucune note
+ *          automatique, rien de plus côté joueur. Lien « Coder la vidéo ».
  * Version : v1.10 — 13 décembre 2026 — LIEN-STATUT v1
  *   FAIT FOI Conception-LIEN-STATUT-v1.md (gelé par Manu le 13/12/2026),
  *   lot unique L1, front seul (aucun SQL, supabase-client inchangé).
@@ -159,6 +168,7 @@
     joueurs: [],         // [{personne_id, nom, prenom, numero, club, eval}]
     choisi: null,        // personne_id sélectionné
     modifie: false,
+    actions: {},         // v1.11 : personne_id -> { code_video, lignes, fautes, marquantes } | null
     reperes: {},         // v1.1 : personne_id -> repères (ou null si non suivi)
     blessures: {},       // v1.2 : personne_id -> blessures en cours (D26), ou null si refus
     formBlessure: false, // v1.2 : formulaire « Créer une blessure » ouvert
@@ -347,6 +357,7 @@
         ? '<section class="ev-bloc em-video" id="em-video">' + rendreVideo() + '</section>' : '')
       + '<div class="em-grille">' + feuille + '<section class="em-saisie" id="em-saisie">' + rendreBandeau() + rendreSaisie() + '</section></div>';
     afficherReperes();
+    afficherActionsVideo();
     afficherBlessures();
     afficherLien();
   }
@@ -519,6 +530,9 @@
       + ' aria-label="Lien VEO du match" value="' + esc(valeur) + '">'
       + '<div class="ev-actions"><button type="button" class="ev-btn ev-btn-primaire" data-video="enregistrer">Enregistrer le lien</button>'
       + ouvrir
+      + (['M6', 'M8', 'M10', 'M12'].indexOf(etat.categorieCode) >= 0 ? ''   // v1.11 (D1, D13)
+        : '<a class="ev-btn" href="codage-video.html?evenement=' + esc(encodeURIComponent(etat.evenementId)) + '"'
+          + ' style="display:inline-flex;align-items:center;text-decoration:none;">Coder la vidéo</a>')
       + (url ? '<button type="button" class="ev-btn ev-btn-discret" data-video="effacer">Effacer</button>' : '')
       + '</div></div>'
       + '<div id="em-video-msg" aria-live="polite"></div></div>';
@@ -602,7 +616,7 @@
     return '<div id="em-veo" style="display:flex;flex-direction:column;gap:.5rem;background:var(--feedback-info-bg,#eaf1fa);border-radius:10px;padding:.8rem .9rem">'
       + '<div class="ev-champ" style="margin:0">Revoir tes actions — moments à revoir <span class="em-aide">Facultatif · jusqu’à ' + NB_MOMENTS + ' : minute + ce qu’il doit regarder</span></div>'
       + '<p class="ev-note" id="em-veo-etat" style="margin:0">' + etatVeo(e) + '</p>'
-      + lignes + '</div>';
+      + lignes + '<div id="em-actions-video"></div></div>';
   }
   // v1.7 : après un changement du lien du match, met à jour la saisie en
   // cours sans la redessiner (les moments tapés sont conservés).
@@ -614,6 +628,7 @@
     var actif = !!lienEval(e);
     Array.prototype.forEach.call(document.querySelectorAll('#em-saisie [data-moment-minute], #em-saisie [data-moment-libelle]'),
       function (x) { x.disabled = !actif; });
+    rendreActionsVideo();
   }
   function lireMoments() {
     var out = [];
@@ -634,6 +649,88 @@
       if (mi) mi.value = m.minute || '';
       if (li) li.value = m.libelle || '';
     }
+  }
+
+  // ------------------------------------------------------------------
+  // v1.11 (CODAGE-VIDEO D9) — actions vidéo du joueur, à cocher
+  // ------------------------------------------------------------------
+  function contexteActions(d) {
+    var f = {};
+    (d.fautes || []).forEach(function (x) { f[x.id] = x; });
+    return { fautes: f, marquantes: d.marquantes || {} };
+  }
+  // Moment proposé : un peu avant l'action, pour qu'il la voie se préparer.
+  function momentDe(l, ctx) {
+    var a = CodageRef.lire(l.oid, l.pr, l.sa, ctx);
+    return { minute: CodageRef.tempsVeo(Math.max(0, l.t - (a.ty === 's' ? 12 : 5))),
+             libelle: CodageRef.libelle(l.oid, l.pr, ctx).slice(0, 60) };
+  }
+  function actionsMontrables(d) {
+    var ctx = contexteActions(d);
+    return (d.lignes || []).filter(function (l) {
+      return l.t !== null && l.j === etat.choisi && 'jfsd'.indexOf(CodageRef.lire(l.oid, l.pr, l.sa, ctx).ty) >= 0;
+    });
+  }
+  function rendreActionsVideo() {
+    var z = $('em-actions-video');
+    if (!z || !window.CodageRef) return;
+    var d = etat.actions[etat.choisi];
+    var L = d ? actionsMontrables(d) : [];
+    if (!L.length) { z.innerHTML = ''; return; }
+    var ctx = contexteActions(d), j = joueurChoisi(), actif = !!lienEval((j && j.eval) || {});
+    var pris = {};
+    lireMoments().forEach(function (m) { pris[m.minute] = true; });
+    z.innerHTML = '<details' + (z.querySelector('details[open]') ? ' open' : '') + '><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600">'
+      + 'Choisir dans ses ' + L.length + ' action' + (L.length > 1 ? 's' : '') + ' du match</summary>'
+      + (actif ? '' : '<p class="ev-note" style="margin:0 0 .4rem">Ajoute d’abord le lien VEO du match pour pouvoir cocher.</p>')
+      + '<div style="max-height:300px;overflow:auto">' + L.map(function (l) {
+        var m = momentDe(l, ctx), g = CodageRef.geste(l.oid);
+        return '<label style="display:flex;gap:.6rem;align-items:center;min-height:44px;border-top:1px solid var(--ev-bord)">'
+          + '<input type="checkbox" data-action-video="' + esc(l.id) + '" style="width:22px;height:22px;flex:none"'
+          + (pris[m.minute] ? ' checked' : '') + (actif ? '' : ' disabled') + '>'
+          + '<span>' + esc(CodageRef.tempsVeo(l.t)) + ' · ' + esc(m.libelle) + (g ? ' <span class="ev-note">(niveau ' + g.k + ' sur 3)</span>' : '') + '</span></label>';
+      }).join('') + '</div></details>';
+  }
+  function basculerAction(c) {
+    var d = etat.actions[etat.choisi];
+    var l = d && (d.lignes || []).filter(function (x) { return x.id === c.getAttribute('data-action-video'); })[0];
+    if (!l) return;
+    var m = momentDe(l, contexteActions(d)), M = lireMoments();
+    if (c.checked) {
+      if (M.length >= NB_MOMENTS) { c.checked = false; message(NB_MOMENTS + ' moments au plus : décoche ou efface-en un d’abord.'); return; }
+      M.push(m);
+    } else {
+      M = M.filter(function (x) { return x.minute !== m.minute; });
+    }
+    ecrireMoments(M);
+    marquerModifie();
+    rendreActionsVideo();
+  }
+  // Gestes par habileté (D12 : seulement si le match est codé sur la vidéo).
+  function texteGestes(d) {
+    if (!d || !d.code_video || !window.CodageRef) return '';
+    var t = {};
+    (d.lignes || []).forEach(function (l) {
+      if (l.j !== etat.choisi) return;
+      var g = CodageRef.geste(l.oid);
+      if (!g) return;
+      if (!t[g.h]) t[g.h] = [0, 0];
+      t[g.h][1] += 1;
+      if (g.k >= 2) t[g.h][0] += 1;
+    });
+    return Object.keys(t).map(function (h) { return CodageRef.H[h][0] + ' ' + t[h][0] + ' sur ' + t[h][1]; }).join(' · ');
+  }
+  async function afficherActionsVideo() {
+    var pid = etat.choisi;
+    if (!pid || !window.CodageRef || !window.SupabaseHub || typeof SupabaseHub.listerActionsVideoJoueur !== 'function') return;
+    if (!Object.prototype.hasOwnProperty.call(etat.actions, pid)) {
+      var r = await SupabaseHub.listerActionsVideoJoueur(etat.evenementId, pid);
+      if (!r.ok) return;   // aide facultative : en cas d'erreur, rien n'est affiché
+      etat.actions[pid] = r.data || null;
+    }
+    if (etat.choisi !== pid) return;
+    rendreActionsVideo();
+    if (Object.prototype.hasOwnProperty.call(etat.reperes, pid)) rendreReperes(etat.reperes[pid]);
   }
 
   // ------------------------------------------------------------------
@@ -922,6 +1019,7 @@
     } else {
       corps = '<p style="margin:.25rem 0 0"><strong>Positif :</strong> ' + esc(t.positifs.length ? t.positifs.join(' · ') : 'rien de noté au suivi') + '</p>'
         + (t.actions.length ? '<p style="margin:.25rem 0 0"><strong>Actions marquantes :</strong> ' + esc(t.actions.join(' · ')) + '</p>' : '')
+        + (texteGestes(etat.actions[etat.choisi]) ? '<p style="margin:.25rem 0 0"><strong>Gestes de niveau 2 ou 3 :</strong> ' + esc(texteGestes(etat.actions[etat.choisi])) + '</p>' : '')
         + (t.vigilance.length ? '<p style="margin:.25rem 0 0"><strong>À surveiller :</strong> ' + esc(t.vigilance.join(' · ')) + '</p>' : '');
     }
     z.innerHTML = '<div class="ev-bloc" style="margin:0;border-style:dashed"><div class="ev-bloc-corps" style="font-size:.88rem">'
@@ -1192,6 +1290,7 @@
     // v1.6 : cases « à travailler » et famille de postes.
     page.addEventListener('change', function (ev) {
       var t = ev.target;
+      if (t.getAttribute && t.getAttribute('data-action-video')) { basculerAction(t); return; }   // v1.11
       if (t.getAttribute && t.getAttribute('data-sc')) { majAlerte(t.getAttribute('data-sc')); marquerModifie(); }
       else if (t.getAttribute && t.getAttribute('data-famille')) { changerFamille(t); marquerModifie(); }
     });
