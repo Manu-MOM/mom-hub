@@ -1,6 +1,9 @@
 /* =====================================================================
  * codage-video.js — Codage vidéo du match (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.2 — 29 décembre 2026 — retour de Manu : points, cartons et
+ *   changements restent saisissables avec une feuille FFR (souvent partielle) ;
+ *   avertissement si le fait y est déjà à 3 min près (sql_301).
  * Version : v1.1 — 29 décembre 2026 — titre court (nom de l'adversaire seul)
  * Version : v1.0 — 29 décembre 2026 — CODAGE-VIDEO, lots L2 et L3
  *   FAIT FOI Conception-CODAGE-VIDEO-v1.md (gelé par Manu le 29/12/2026),
@@ -111,13 +114,17 @@ const presence=t0=>{const on={},tot={},exc={},ev=A.filter(a=>a.c==='n'&&('rde'.i
 const points=c=>A.filter(a=>a.ty==='s'&&a.c===c).reduce((s,a)=>s+a.p,0);
 
 /* ---------- Saisie ---------- */
+// fait déjà donné par la feuille FFR (même type, même équipe, à 3 min près) : on prévient avant d'en ajouter un
+let averti='';
+const doublon=(ty,l)=>{if(edit)return null;const g=jeu(sel.t);return A.find(a=>a.src==='ffr'&&a.ty===ty&&a.c===camp&&(ty==='r'?a.n===sel.n:a.l===l)&&Math.abs(gs(a)-g)<=180)};
+const previent=(ty,l)=>{const x=doublon(ty,l),k=x&&x.id+'|'+sel.t;if(!x||averti===k)return false;averti=k;sel.x=null;lit(false);pan();dire('Déjà dans la feuille FFR à la minute '+minute(x)+' : '+qui(x)+', '+lib(x).toLowerCase()+'. '+(x.t==null?'Place-le avec le cadre jaune.':'Il est placé à '+mm(x.t)+'.')+' Pour en ajouter un autre, reclique sur l\'action.');return true};
 const pave=()=>{const p=presence(now()),ks=Object.keys(J).map(Number).filter(k=>J[k].compo);$('zonej').hidden=camp==='a';
  $('nums').innerHTML=ks.map(k=>`<button data-n="${k}" class="${sel.n===k?'on ':''}${k>99?'nomj ':''}${p.exc[k]?'exclu':p.sur.includes(k)?'':'banc'}" title="${esc(nomj(k)+' : '+(p.exc[k]?'exclu temporairement':p.sur.includes(k)?'sur le terrain':'remplaçant ou sorti'))}">${k<100?k:esc(nomj(k))}</button>`).join('')+`<button data-n="0" class="${sel.n===0?'on':''}">Équipe</button>`;
  $('autrej').innerHTML=`<option value="">${ks.length?'Joueur absent de la feuille de match':'Pas de compo pour ce match : choisis le joueur ici'}</option>`+Object.keys(J).map(Number).filter(k=>!J[k].compo).map(k=>`<option value="${k}"${sel.n===k?' selected':''}>${esc(nomj(k))}</option>`).join('')};
 const bt=(x,l,c='',s='')=>`<button data-x="${esc(x)}" class="${c}${sel.x===x?' on':''}">${esc(l)}${s?` <small>${esc(s)}</small>`:''}</button>`,grp=(t,b)=>`<div class="grp"><h3>${t}</h3><div>${b}</div></div>`;
 const pan=()=>{const E=camp==='a'?'Eux':'Nous';document.querySelectorAll('#camp button').forEach(b=>b.classList.toggle('act1',b.dataset.camp===camp));
  $('tabs').innerHTML=T.map(t=>`<button data-tab="${t[0]}" class="${t[0]===tab?'act1':''}">${t[1]}</button>`).join('');let h='';
- const off=aFfr?'<p class="note">Points, cartons et changements viennent de la feuille FFR. Place-les avec le cadre jaune sous la vidéo.</p>':'';
+ const dF=tys=>A.filter(a=>a.src==='ffr'&&tys.includes(a.ty)).length,off=tys=>dF(tys)?'<p class="note"><b>La feuille FFR contient déjà '+dF(tys)+' '+(tys==='s'?'points':'cartons ou changements')+'.</b> Ne les ressaisis pas : place-les avec le cadre jaune sous la vidéo. Ajoute ici seulement ce qui manque.</p>':'';
  if(suite&&suite.q==='r')h=grp('Qui entre ?','<span>Clique sur le numéro du joueur qui entre.</span>');
  else if(suite)h=grp('Quelle faute ?',FA.filter(f=>f.g===CO[suite.a.l][0]).map(f=>bt('m|'+f.id,f.l,'',SA[f.sa])).join('')+bt('m|P','Pénalité, sans précision')+bt('m|C','Coup franc, sans précision'));
  else if(tab==='j')h='<div id="grille">'+H.map((q,i)=>`<div class="hab"><b>${q[0]}</b>${q[1].map((l,k)=>`<button class="k${k}${sel.x==='j|'+i+'|'+k?' on':''}" data-x="j|${i}|${k}"><i>${k}</i>${l}</button>`).join('')}</div>`).join('')+'</div><div class="row" style="margin:8px 0 12px"><select id="ctx" aria-label="Type de coup de pied"><option value="">Type de coup de pied (facultatif)</option>'+PIED.map(p=>`<option${p===ctx?' selected':''}>${esc(p)}</option>`).join('')+'</select></div>'+grp('Gestes réussis',G.map((g,i)=>g[5]&&g[3]?bt('g|'+i,g[0],'b'):'').join(''))+grp('Ballons perdus',G.map((g,i)=>g[5]&&!g[3]?bt('g|'+i,g[0],'r'):'').join(''));
@@ -125,8 +132,8 @@ const pan=()=>{const E=camp==='a'?'Eux':'Nous';document.querySelectorAll('#camp 
  else if(tab==='f'){const fr=FA.filter(f=>FREQ.includes(f.l)),P=phases();if(sf===null||sf!=='*'&&!P.includes(sf))sf=fr.length?'*':P[0];
   h='<div class="seg">'+[...(fr.length?[['*','Fréquentes']]:[]),...P.map(p=>[p,p])].map(x=>`<button data-sf="${esc(x[0])}" class="${sf===x[0]?'act1':''}">${esc(x[1])}</button>`).join('')+'</div>'+grp('Qui est fautif : '+E.toLowerCase(),(sf==='*'?FREQ.map(l=>fr.find(f=>f.l===l)).filter(Boolean):FA.filter(f=>(f.g||'Fautes')===sf)).map(f=>bt('f|'+f.id,f.l,'',SA[f.sa]||'')).join(''))
   +(autreF?grp('Autre faute','<input id="autre" class="txt" maxlength="80" placeholder="Préciser la faute" aria-label="Préciser la faute"><select id="autresa" aria-label="Sanction"><option value="P">Pénalité</option><option value="C">Coup franc</option><option value="M">Mêlée</option></select>'+bt('f|x','Ajouter')):'')}
- else if(tab==='s')h=off+grp(aFfr?'Tirs au but ratés':'Points marqués ou tentés',S.map((p,i)=>aFfr&&p[1]?'':bt('s|'+i,p[0],p[1]?'b':'r',p[1]?p[1]+' pts':'')).join(''));
- else{const d5=x=>x?x+' min':'jusqu\'au retour';h=off+grp('Cartons',D.map((d,i)=>aFfr&&i<3?'':bt('d|'+i,d[0],d[1],[d5(excl.blanc),d5(excl.jaune),'définitif','commotion, sortie définitive'][i])).join('')+(camp==='n'?bt('e|0','Retour d\'exclusion'):''))+(camp==='n'?(aFfr?'':grp('Changements (clique d\'abord sur le joueur qui sort)',bt('r|0','Remplacement')+bt('r|1','Remplacement sur blessure')))+grp('Blessure',bt('b|0','Blessé, reste en jeu')+bt('b|1','Blessé, sort sans remplaçant')):'')}
+ else if(tab==='s')h=off('s')+grp('Points marqués ou tentés',S.map((p,i)=>bt('s|'+i,p[0],p[1]?'b':'r',p[1]?p[1]+' pts':'')).join(''));
+ else{const d5=x=>x?x+' min':'jusqu\'au retour';h=off('dr')+grp('Cartons',D.map((d,i)=>bt('d|'+i,d[0],d[1],[d5(excl.blanc),d5(excl.jaune),'définitif','commotion, sortie définitive'][i])).join('')+(camp==='n'?bt('e|0','Retour d\'exclusion'):''))+(camp==='n'?grp('Changements (clique d\'abord sur le joueur qui sort)',bt('r|0','Remplacement')+bt('r|1','Remplacement sur blessure'))+grp('Blessure',bt('b|0','Blessé, reste en jeu')+bt('b|1','Blessé, sort sans remplaçant')):'')}
  $('pan').innerHTML=h;pave()};
 const vide=()=>{sel={n:null,x:null,t:null};edit=null;suite=null;repr=false;pan()};
 const fini=m=>{ctx='';const r=repr;repr=false;sel={n:null,x:null,t:null};edit=null;suite=null;rendre();pan();dire(m);if(r)lit(true)};
@@ -150,8 +157,10 @@ const essaie=()=>{const q=sel.x&&sel.x[0];
  if(camp==='n'&&sel.n===null&&q!=='c'&&sel.x!=='s|1'){if(joue())lit(false);pan();dire('Action à '+mm(sel.t)+' : choisis le joueur.');return}
  const P=camp==='n'&&sel.n&&pret()?presence(sel.t):null,hors=P&&M.avec_compo&&!P.sur.includes(sel.n)&&!'rde'.includes(q)?' Attention : '+num(sel.n)+' n\'est pas sur le terrain à ce moment. Changement oublié ?':'';
  if('rbe'.includes(q)&&!sel.n){sel.x=null;pan();dire('Choisis le joueur, puis l\'action.');return}
+ if(q==='r'&&previent('r'))return;
  if(q==='r'){lit(false);suite={q:'r',r:sel.x==='r|1'?'sur blessure':''};pan();dire(num(sel.n)+' sort à '+mm(sel.t)+' : clique sur le joueur qui entre.');return}
  const o=construit();
+ if('sd'.includes(o.ty)&&previent(o.ty,o.l))return;
  if(o.fc){const r=repr||joue();lit(false);suite={q:'m',a:o,sel:{...sel,n:null},edit,repr:r,camp};pan();dire(CO[o.l][0]+' à '+mm(sel.t)+' : quelle faute ?');return}
  const deux=o.l==='Carton jaune'&&sel.n&&A.some(x=>x.ty==='d'&&x.c==='n'&&x.n===sel.n&&x.l==='Carton jaune'&&x!==edit),sort=o.l==='Carton bleu'||o.out;
  enregistre(o,a=>deux?'2e carton jaune du '+num(a.n)+' : c\'est une exclusion définitive. Ajoute le carton rouge.':'Enregistré à '+mm(a.t)+' : '+qui(a)+', '+lib(a).toLowerCase()+'.'+hors+(sort&&a.c==='n'?' S\'il est remplacé, note aussi le changement.':''))};
