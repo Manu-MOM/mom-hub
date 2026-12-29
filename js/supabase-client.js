@@ -18,6 +18,11 @@
  *   Pour l'accès aux données sensibles, l'utilisateur doit s'authentifier
  *   via Magic Link (Phase 2.5).
  *
+ * Version : 2.04 — 29 décembre 2026
+ *   v2.04 : CODAGE-VIDEO (sql_300, FAIT FOI Conception-CODAGE-VIDEO-v1).
+ *          + codageVideo(nom, params) : fonctions codage_video_* ;
+ *          + listerActionsVideoJoueur(evenement, personne) : actions à
+ *          cocher dans Évals match. Aucun autre changement.
  * Version : 2.03 — 22 novembre 2026
  *   v2.03 : EVAL-JOUEUR Avenant D, lot D2 (sql_287, FAIT FOI §12 D46–D50).
  *          + definirVideoMatch(evenement, url) → { evenement_id, veo_url } :
@@ -5764,6 +5769,35 @@
         p_evenement_id: evenementId,
         p_veo_url: (url === undefined || url === null) ? '' : String(url)
       }, 'definirVideoMatch');
+    },
+
+    /**
+     * v2.04 — CODAGE-VIDEO (sql_300). Appel d'une fonction codage_video_*.
+     * Distingue un REFUS de la base (code SQL : l'action est abandonnée et
+     * signalée) d'une coupure de réseau ou de session (l'action est gardée
+     * dans la file de la page et renvoyée).
+     * @returns {Promise<{ok:true,data:any}|{ok:false,error:string,refus:boolean,session:boolean}>}
+     */
+    async codageVideo(nom, params) {
+      if (!/^codage_video_(lire|coder|annuler|placer|regler|importer_ffr)$/.test(nom)) {
+        return { ok: false, refus: true, session: false, error: 'Fonction inconnue : ' + nom };
+      }
+      let r;
+      try { r = await client.rpc(nom, params); } catch (e) { r = { error: { message: String((e && e.message) || e) } }; }
+      if (!r.error) return { ok: true, data: r.data };
+      const code = String(r.error.code || ''), msg = r.error.message || ('Erreur ' + nom);
+      const session = /^PGRST30/.test(code) || /Authentification requise|JWT/i.test(msg);
+      const refus = !session && /^[0-9A-Z]{5}$/.test(code) && !/^(08|40|53|55|57|58)/.test(code);
+      console.error('MOM Hub: ' + nom + '()', r.error);
+      return { ok: false, error: msg, refus: refus, session: session };
+    },
+
+    /** v2.04 — CODAGE-VIDEO (D9) : actions du suivi d'un joueur sur un match (staff). */
+    async listerActionsVideoJoueur(evenementId, personneId) {
+      if (!evenementId || !personneId) return { ok: false, error: 'évènement et joueur requis' };
+      return _evalRpc('lister_actions_video_joueur', {
+        p_evenement_id: evenementId, p_personne_id: personneId
+      }, 'listerActionsVideoJoueur');
     },
 
     /** Lien personnel actif d'un joueur : { token, date_creation, derniere_consultation } ou null. */
