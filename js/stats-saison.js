@@ -5,6 +5,11 @@
  *   - Objet 1 : Fiche stats joueur (restitution famille, un joueur)
  *   - Objet 2 : Vue pilotage (équipe en haut + effectif en lignes triables)
  *
+ * Version : 1.9 — 29 déc. 2026. CODAGE-VIDEO, lot L5 (FAIT FOI
+ *           Conception-CODAGE-VIDEO-v1, D5) : un duel de niveau 3 compte
+ *           comme franchissement ; un coup de pied noté compte dans « Jeu au
+ *           pied » (niveau 2 ou 3 = réussi). Les niveaux par habileté ne
+ *           sont PAS affichés ici : fiche remise aux familles (D10).
  * Version : 1.8 — 12 oct. 2026. FAIT FOI Conception-SUIVI-THEO-v1, lot L3 :
  *           (D2-A) une faute à plusieurs joueurs compte pour CHACUN dans sa
  *           fiche (joueurs associés lus via listerJoueursAssocies,
@@ -585,6 +590,12 @@
         var oid = l.observable_id || '';
         var pts = (typeof l.valeur_points === 'number') ? l.valeur_points : 0;
         f.pts += pts; pe.pts += pts;
+        // v1.9 (CODAGE-VIDEO D5) — gestes notés sur la vidéo.
+        if (oid === 'obs-A-geste-duel-3') {   // un franchissement = duel 3
+          f.marq += 1; f.marqDet['obs-A-marq-franchissement'] = (f.marqDet['obs-A-marq-franchissement'] || 0) + 1;
+        }
+        var gp = /^obs-A-geste-pied-([0-3])$/.exec(oid);
+        if (gp) { f.pied[1] += 1; if (+gp[1] >= 2) f.pied[0] += 1; }
         if (oid === OBS_ESSAI) f.essais += 1;
         else if (oid === 'obs-A-transfo') { f.transfo[0] += 1; f.transfo[1] += 1; }
         else if (oid === 'obs-A-transfo-ratee') f.transfo[1] += 1;
