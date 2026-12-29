@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="assets/logo-m2m.png">
+  <title>Codage vidéo · MOM Hub</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
+  <!-- CODAGE-VIDEO lots L2 et L3 (FAIT FOI Conception-CODAGE-VIDEO-v1, gelé
+       par Manu le 29/12/2026 ; sql_300). codage-video.html?evenement=<id> :
+       la vidéo est lue depuis l'ordinateur (jamais envoyée), chaque action
+       part en base (source « video »). Ouverte depuis l'onglet Suivi et
+       Évals match, SANS entrée de nav. Logique : js/codage-video.js,
+       js/codage-ref.js, js/feuille-ffr.js. Styles propres à la page
+       (hub.css INTERDIT non utilisé). -->
+  <style>
+:root{--bg:#0c3d24;--deep:#072917;--cream:#f8f5ec;--ink:#13261b;--line:#d5ceb8;--gold:#f0c44c;--n0:#b3261e;--n1:#a94f00;--n2:#2f7d46;--n3:#0b4f8a;--doux:#e6dfca}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;color-scheme:light;background:var(--bg);color:var(--cream);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+body.auth-pending{visibility:hidden}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}h1{font-size:28px}h2{font-size:25px}
+button,select,.file,.lien{font:600 16px/1.15 Barlow,system-ui,sans-serif;min-height:44px;border:0;border-radius:6px;padding:8px 13px;background:#1b5a39;color:var(--cream);cursor:pointer}
+.lien{display:inline-flex;align-items:center;text-decoration:none}
+button:hover,.file:hover,.lien:hover{filter:brightness(1.12)}button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,select:focus-visible,.lien:focus-visible,.file:focus-within{outline:3px solid var(--gold);outline-offset:2px}
+.gold{background:var(--gold)!important;color:var(--ink)!important}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pad{padding:12px max(16px,2.5vw)}
+header{justify-content:space-between}header p{margin:3px 0 0}
+#etat{font-size:14px;font-weight:600}#etat.att{color:var(--gold)}
+.file{display:inline-flex;align-items:center;position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;font-size:16px;cursor:pointer}
+main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start;padding-top:0!important}
+#ecran{position:relative;background:var(--deep);border-radius:8px;overflow:hidden;aspect-ratio:16/9;max-height:62vh;width:100%}
+#ecran video{width:100%;height:100%;display:block;object-fit:contain}
+#vide{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:20px;gap:6px}#vide b{font-size:19px}
+#temps{position:absolute;left:10px;top:10px;background:#000c;color:#fff;border-radius:6px;padding:4px 10px;font:700 25px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+#suite{position:absolute;left:0;right:0;bottom:0;background:#000c;color:#fff;padding:8px 10px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}
+#ecran:fullscreen{max-height:none;border-radius:0}#ecran:fullscreen #suitet{font-size:24px}
+#score{font:700 30px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+#barre{width:100%;height:32px;accent-color:var(--gold);margin:4px 0}
+#msg{min-height:24px;margin:5px 0 0;font-weight:600;color:var(--gold)}
+#aplacer{background:var(--deep);border:2px solid var(--gold);border-radius:8px;padding:10px 12px;margin-top:10px}#aplacer p{margin:0 0 8px}
+#saisie{background:var(--cream);color:var(--ink);border-radius:8px;padding:14px}
+#nums{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-bottom:8px}
+#nums button{background:var(--doux);color:var(--ink);padding:4px;font-size:18px}#nums button[data-n="0"]{font-size:13px;padding:0}#nums .nomj{font-size:13px;grid-column:span 2;overflow-wrap:anywhere}
+#nums .on,#grille .on{outline:4px solid var(--gold);outline-offset:-1px;background:var(--ink);color:#fff}
+#nums .banc{background:#fff;color:#4a5a50;box-shadow:inset 0 0 0 1px var(--line)}#nums .exclu{box-shadow:inset 0 0 0 4px var(--gold)}
+#autrej{width:100%;margin-bottom:12px}
+#grille{display:grid;gap:6px}.hab{display:grid;grid-template-columns:82px repeat(4,minmax(0,1fr));gap:5px;align-items:stretch}
+.hab b{align-self:center;font-size:15px}.hab button{color:#fff;padding:5px 4px;font-size:13px;min-height:50px}.hab button i{display:block;font:700 18px "Barlow Condensed",sans-serif}
+.seg{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px}.seg button{flex:1 1 auto;background:var(--doux);color:var(--ink);padding:6px 9px;font-size:15px}.seg .act1{background:var(--bg);color:var(--cream)}
+.grp{margin:0 0 11px}.grp h3{font:600 15px/1.2 Barlow,sans-serif;margin:0 0 5px}.grp div{display:flex;flex-wrap:wrap;gap:5px}.grp button{background:var(--doux);color:var(--ink);font-size:14px;padding:6px 10px}.grp button.on{outline:4px solid var(--gold);background:var(--ink);color:#fff}
+.grp .b{background:#d3e6d3}.grp .r{background:#f3d3cc}.grp small{font-size:13px;opacity:.8}.note{font-size:14px;margin:0 0 10px}
+.grp .cb{background:#fff;box-shadow:inset 0 0 0 2px var(--ink)}.grp .cj{background:var(--gold)}.grp .cr{background:var(--n0);color:#fff}.grp .cbl{background:var(--n3);color:#fff}
+.txt{font:16px Barlow,sans-serif;min-height:44px;border:1px solid #8c8a78;border-radius:6px;padding:8px;background:#fff;color:var(--ink);flex:1 1 170px}
+#saisie select,#bas select,dialog select,.clair{background:var(--doux);color:var(--ink)}
+.k0{background:var(--n0)!important}.k1{background:var(--n1)!important}.k2{background:var(--n2)!important}.k3{background:var(--n3)!important}
+#bas{background:var(--cream);color:var(--ink);display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;padding-block:24px;align-items:start}#bas .row{margin:10px 0}
+#liste{max-height:760px;overflow:auto;border-top:2px solid var(--ink)}
+.act{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
+.act small{display:block;font-size:14px;color:#4a5a50}.act button{min-width:64px}.act .x{background:var(--doux);color:var(--ink)}
+.niv{display:inline-block;color:#fff;border-radius:4px;padding:0 8px;font-weight:600}
+.bil{display:grid;grid-template-columns:minmax(104px,150px) minmax(0,1fr) 78px;gap:10px;align-items:center;margin:9px 0}.bar{display:flex;height:28px;border-radius:4px;overflow:hidden;background:var(--doux)}.bar span{color:#fff;font-weight:600;text-align:center;line-height:28px;font-size:14px}
+.rev{display:flex;gap:10px;align-items:center;min-height:44px;border-bottom:1px solid var(--line)}.rev input{width:22px;height:22px;flex:none;accent-color:var(--bg)}
+table{width:100%;border-collapse:collapse;margin:8px 0 22px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{border-bottom:2px solid var(--ink)}#match td:nth-child(n+2),#match th:nth-child(n+2){width:27%}
+#outils{background:var(--doux);color:var(--ink)}#outils summary{font-weight:600;font-size:18px;min-height:44px;padding:9px 0;cursor:pointer}#outils p{margin:0 0 8px;max-width:75ch}
+dialog{border:0;border-radius:10px;background:var(--cream);color:var(--ink);width:min(960px,94vw);max-height:92vh;overflow:auto;padding:18px}dialog::backdrop{background:#000a}
+dialog textarea{width:100%;min-height:130px;font:16px/1.4 Barlow,sans-serif;border:1px solid #8c8a78;border-radius:6px;padding:10px;background:#fff;color:var(--ink);margin-bottom:10px}
+dialog .tw{overflow-x:auto}dialog table{min-width:640px}dialog td select{margin:2px 0}dialog .alerte{background:#fbeebc}dialog input[type=checkbox]{width:22px;height:22px}.err{color:#8a1b14;font-weight:600}
+@media(min-width:1100px){#nums{grid-template-columns:repeat(12,minmax(0,1fr))}main.large #nums{grid-template-columns:repeat(8,minmax(0,1fr))}#saisie{padding:10px}.seg{margin-bottom:8px}#grille{gap:4px}.hab button{min-height:40px;padding:2px 4px}.hab button i{display:inline;margin-right:5px;font-size:16px}#nums button,#autrej{min-height:38px}#autrej{margin-bottom:8px}.seg button,.grp button{min-height:36px;padding:4px 9px}.grp{margin-bottom:7px}header.pad{padding-block:8px}#ecran{max-height:56vh}}
+@media(min-width:861px){main.large{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr)}main.large #ecran{max-height:78vh}main.large .hab{grid-template-columns:repeat(4,minmax(0,1fr))}main.large .hab b{grid-column:1/-1}main.large #nums{grid-template-columns:repeat(6,minmax(0,1fr))}main>section:first-child{position:sticky;top:10px}}
+@media(max-width:860px){main,#bas{grid-template-columns:minmax(0,1fr)}#ecran{max-height:38vh}}
+@media(max-width:480px){.hab{grid-template-columns:repeat(4,minmax(0,1fr))}.hab b{grid-column:1/-1}.act{grid-template-columns:auto minmax(0,1fr)}.act .row{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+  </style>
+</head>
+<body class="auth-pending">
+<div id="erreur" class="pad" hidden><h1>Codage vidéo</h1><p id="erreurt"></p><a class="lien" href="./">Retour au portail</a></div>
+<div id="page" hidden>
+<header class="row pad"><div><h1 id="titre">Codage vidéo</h1><p id="soustitre"></p><p id="etat" role="status"></p></div>
+<div id="score" aria-live="polite">Nous 0 – 0 Eux</div>
+<div class="row"><a class="lien" id="versEval">Évaluations</a><button id="ffr">Importer la feuille FFR</button><label class="file gold">Ouvrir la vidéo<input type="file" id="fichier" accept="video/*"></label></div></header>
+<main class="pad"><section aria-label="Vidéo">
+<div id="ecran"><video id="v" playsinline hidden></video>
+<div id="vide"><b>Ouvre la vidéo du match</b><span>Le fichier téléchargé depuis VEO reste sur cet ordinateur.</span><span id="derniere"></span></div>
+<div id="temps">0:00</div><div id="suite" hidden><b id="suitet"></b><span class="row"><button data-pl="-1">Précédente</button><button data-pl="1">Suivante</button><button data-pl="0">Arrêter</button></span></div></div>
+<p id="msg" role="status"></p><input type="range" id="barre" min="0" max="5400" value="0" step="0.1" aria-label="Position dans la vidéo">
+<div class="row"><button id="lire" class="gold">Lecture</button><button data-s="-10">−10 s</button><button data-s="-3">−3 s</button><button data-s="3">+3 s</button><button data-s="10">+10 s</button>
+<button id="grand" aria-pressed="false">Agrandir la vidéo</button><button id="plein">Plein écran</button><select id="vit" aria-label="Vitesse"><option value="0.5">Vitesse 0,5</option><option value="1" selected>Vitesse 1</option><option value="1.5">Vitesse 1,5</option><option value="2">Vitesse 2</option></select></div>
+<div class="row" style="margin-top:8px"><span id="kos" class="row"></span><select id="mt" aria-label="Durée des mi-temps"></select></div>
+<div id="aplacer" hidden><p id="aplt"></p><div class="row"><button id="aply">Y aller</button><button id="aplok" class="gold">Placer ici</button><button id="apls">Suivant</button></div></div>
+</section>
+<section id="saisie" aria-label="Saisie"><div class="seg" id="camp"><button data-camp="n">Nous</button><button data-camp="a">Adversaire</button></div>
+<div id="zonej"><div id="nums"></div><select id="autrej" aria-label="Joueur hors feuille de match"></select></div><div class="seg" id="tabs"></div><div id="pan"></div>
+<div class="row" style="margin-top:12px"><button id="undo">Annuler</button><button id="abandon">Effacer mon choix</button></div></section></main>
+<div id="outils" class="pad"><details><summary>Repères pour noter de la même façon</summary><p><b>Niveau 2 = ce qu'on attend.</b> Niveau 3 = l'action crée un avantage. Niveau 1 = le ballon ou le terrain est tenu, mais sans avancer. Niveau 0 = ballon perdu ou défenseur battu.</p><p>Duel : on juge le porteur au contact. Passe : on juge le passeur, sauf si le receveur fait tomber un bon ballon. Plaquage : on regarde où l'action se termine par rapport au premier contact. Ruck : on juge le premier soutien, à la vitesse de sortie du ballon.</p><p>En cas de doute entre deux niveaux, prends le plus bas. Si le numéro est illisible, clique sur Équipe.</p></details></div>
+<div id="bas" class="pad"><section><h2>Bilan du match</h2><div class="row"><select id="per" aria-label="Période"></select></div><table id="match"></table>
+<h2 id="tl">Actions codées</h2><div class="row"><select id="filtre" aria-label="Filtrer les actions"></select><select id="fj" aria-label="Filtrer par joueur"></select><button id="joue" class="gold">Lire à la suite</button><button id="csv">Copier pour Excel</button></div><div class="row"><select id="av" aria-label="Durée avant l'action"><option value="3">3 s avant</option><option value="5" selected>5 s avant</option><option value="8">8 s avant</option><option value="12">12 s avant</option></select><select id="ap" aria-label="Durée après l'action"><option value="4">4 s après</option><option value="7" selected>7 s après</option><option value="10">10 s après</option><option value="15">15 s après</option></select></div><div id="liste"></div></section>
+<section><h2>Fiche du joueur</h2><div class="row"><select id="qui" aria-label="Choisir un joueur"></select><b id="tdj"></b></div><div id="bilan"></div><p><b>Actions à lui faire revoir</b> (coche 5 actions au plus)</p><div id="revoir"></div>
+<div class="row"><button id="lirec">Lire les actions cochées</button><button id="monte" class="gold">Créer le clip du joueur</button></div><p id="msg2" role="status" style="margin:6px 0;font-weight:600;min-height:24px"></p><div id="clip" hidden><video id="apercu" controls playsinline style="width:100%;border-radius:6px;background:#000"></video><div class="row"><button id="garde" class="gold">Enregistrer le clip</button><span id="poids"></span></div><p class="note">Le clip n'a pas de son et n'affiche aucun nom. Envoie-le au joueur ou à sa famille, pas dans un groupe.</p></div>
+<h2 style="margin-top:22px">Temps de jeu</h2><div id="temps2"></div><p class="note" id="regle"></p></section></div>
+</div>
+<dialog id="dffr" aria-labelledby="dffrt"><h2 id="dffrt">Feuille de match FFR</h2><div id="dffrc"></div></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="js/supabase-client.js"></script>
+<script src="js/codage-ref.js"></script>
+<script src="js/feuille-ffr.js"></script>
+<script src="js/codage-video.js"></script>
+</body>
+</html>
