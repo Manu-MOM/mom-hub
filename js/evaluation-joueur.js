@@ -1,6 +1,15 @@
 /* =====================================================================
  * evaluation-joueur.js — Page Évaluation d'un joueur (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.8 — 2 janvier 2027 — SUIVI-BILANS, lot L3
+ *   FAIT FOI Conception-SUIVI-BILANS-v1 (gelé 02/01/2027, D12–D14), sql_303.
+ *   v1.8 : ouverte depuis le suivi (?depuis=suivi&periode=…), la fiche montre
+ *          la période demandée en premier, garde les filtres au retour et
+ *          propose d'« Enchaîner » avec un autre joueur (D12, D13). Avant
+ *          tout enregistrement, le bilan est relu : s'il a changé depuis
+ *          l'ouverture, le coach choisit (D14). Correctif : les clics de la
+ *          page n'étaient plus justes après un enregistrement (écouteurs
+ *          posés deux fois : un niveau choisi s'effaçait aussitôt).
  * Version : v1.7 — 11 décembre 2026 — LIEN-NOMME (retour terrain de Jean, SR-F)
  *   v1.7 : le lien copié porte le nom du joueur en clair (…?t=<jeton>&joueur=
  *          Prenom-NOM, sans accents), aussi dans le message WhatsApp ;
@@ -111,13 +120,18 @@
   }
   // L4 : page publique de l'espace joueur (jeton dans ?t=).
   var PAGE_ESPACE = 'espace-joueur.html';
+  // v1.8 : règles partagées avec le tableau de suivi (js/suivi-bilans-commun.js).
+  var SBC = window.SuiviBilansCommun || null;
 
   var etat = {
     joueurId: null,
     dossier: null,     // réponse de lister_evals_joueur
     modifies: {},      // periode -> true si saisie non enregistrée
     familles: {},      // v1.5 : periode -> famille de postes choisie (Technique au poste)
-    jeton: null        // v1.7 : jeton du lien actif, gardé en mémoire (null = à relire)
+    jeton: null,       // v1.7 : jeton du lien actif, gardé en mémoire (null = à relire)
+    lus: {},           // v1.8 (D14) : periode -> empreinte du bilan lu en base
+    suivi: null,       // v1.8 (D12) : { f: filtres, joueurs } si l'on vient du suivi
+    branche: false     // v1.8 : écouteurs de la page posés une seule fois
   };
 
   // ------------------------------------------------------------------
@@ -198,6 +212,10 @@
     var depuisFiche = params.get('depuis') === 'fiche';
     var retourHref = depuisFiche ? 'joueurs.html?fiche=' + encodeURIComponent(etat.joueurId) : 'joueurs.html';
     var retourTxt = depuisFiche ? '← Retour à la fiche joueur' : '← Joueurs';
+    if (etat.suivi) { // v1.8 (D12)
+      retourHref = SBC.adresseSuivi(etat.suivi.f);
+      retourTxt = '← Retour au suivi des bilans';
+    }
     var sousTitre = [j.categorie_code, j.annee_naissance ? 'Né(e) en ' + j.annee_naissance : null, j.club,
       d.saison && d.saison.code ? 'Saison ' + d.saison.code : null].filter(Boolean).join(' · ');
 
@@ -208,14 +226,91 @@
       + '<p class="ev-sub">' + esc(sousTitre) + '</p></div>'
       + '<div class="ev-actions"><button type="button" class="ev-btn ev-btn-discret" id="ev-imprimer">Imprimer</button></div>'
       + '</div>'
+      + (etat.suivi ? PERIODES.filter(demandee).map(rendrePeriode).join('') + rendreSuite() : '') // v1.8 (D12)
       + rendreLien()
       + rendreSynthese()
-      + PERIODES.map(rendrePeriode).join('')
+      + PERIODES.filter(function (p) { return !demandee(p); }).map(rendrePeriode).join('')
       + rendreMatchs()
       + rendreAutoEvals();
     $('ev-page').innerHTML = html;
     brancher();
     if (d.lien && !etat.jeton) prechargerJeton(); // v1.7
+  }
+
+  // v1.8 (D12/D13) : période demandée par le suivi, puis bloc « Enchaîner ».
+  function demandee(p) { return !!etat.suivi && p.code === etat.suivi.f.periode; }
+
+  function rendreSuite() {
+    if (!peutEcrire() || !etat.suivi.joueurs) return '';
+    var periode = etat.suivi.f.periode;
+    var q = SBC.file(etat.suivi.joueurs, etat.suivi.f, periode, etat.joueurId);
+    var filtres = [etat.suivi.f.club, etat.suivi.f.niveau].filter(Boolean).join(' · ');
+    var b = bilanDe(periode);
+    var corps = !q.liste.length
+      ? '<p>Plus aucun autre joueur à évaluer' + (filtres ? ' avec tes filtres (' + esc(filtres) + ')' : '') + '.</p>'
+      : '<div class="ev-suite-ligne"><label>Joueur suivant<select id="ev-suite-choix">'
+        + q.liste.map(function (j) {
+          return '<option value="' + esc(j.id) + '"' + (j === q.propose ? ' selected' : '') + '>'
+            + esc(j.nom + ' ' + j.prenom + ' · ' + SBC.clubDe(j) + ' · ' + SBC.NOMS_STATUT[SBC.statutDe(j, periode)]) + '</option>';
+        }).join('') + '</select></label>'
+        + '<button type="button" class="ev-btn ev-btn-primaire" id="ev-suite-go">Enregistrer et passer au suivant</button></div>'
+        + '<p>' + q.aFaire + (q.aFaire > 1 ? ' autres joueurs' : ' autre joueur') + ' à faire'
+        + (filtres ? ' (' + esc(filtres) + ')' : '') + '. '
+        + (b && b.statut === 'publie' ? 'Ce bilan est publié : une modification enregistrée est visible du joueur tout de suite.'
+          : 'Le bilan en cours est enregistré en brouillon.') + '</p>';
+    return '<section class="ev-suite"><h2>Enchaîner</h2>' + corps + '</section>';
+  }
+
+  async function passerAuSuivant(bouton) {
+    var choix = $('ev-suite-choix');
+    var periode = etat.suivi.f.periode;
+    if (!choix || !choix.value) return;
+    var cible = choix.value; // gardé : l'enregistrement redessine la page
+    bouton.disabled = true;
+    // Sans saisie, rien n'est enregistré : pas de bilan vide (D13).
+    if (etat.modifies[periode] && !(await agirPeriode('enregistrer', periode, bouton))) {
+      bouton.disabled = false;
+      var z = $('ev-msg-' + periode);
+      if (z && z.scrollIntoView) z.scrollIntoView({ block: 'center' });
+      return;
+    }
+    window.location.href = SBC.adresseFiche(cible, etat.suivi.f);
+  }
+
+  // v1.8 (D14) : empreinte de ce que le coach saisit (la réponse du joueur n'en fait pas partie).
+  function empreinte(b) {
+    return b ? JSON.stringify([b.id, b.statut, b.objectif_1, b.objectif_2, b.feux, b.obs, b.sous_criteres, b.redige_par]) : '';
+  }
+  function noterLus() {
+    PERIODES.forEach(function (p) { etat.lus[p.code] = empreinte(bilanDe(p.code)); });
+  }
+  // true = la voie est libre ; sinon un message (et un choix) est affiché.
+  async function verifierAvantEnregistrement(periode, action) {
+    var r = await SupabaseHub.listEvalsJoueur(etat.joueurId, etat.dossier.saison ? etat.dossier.saison.id : null);
+    if (!r.ok || !r.data) { message('ev-msg-' + periode, 'Rien n’est enregistré : ' + (r.error || 'connexion impossible') + '. Réessaie.'); return false; }
+    var actuel = (r.data.bilans || []).filter(function (x) { return x.periode === periode; })[0] || null;
+    if (empreinte(actuel) === etat.lus[periode]) return true;
+    etat.conflit = { periode: periode, actuel: actuel, action: action };
+    var texte = actuel
+      ? 'Ce bilan a été modifié' + (actuel.redige_par_nom ? ' par ' + actuel.redige_par_nom : '')
+        + (actuel.updated_at ? ' (' + dateFr(actuel.updated_at, true) + ')' : '') + ' depuis que tu as ouvert la fiche. Ta saisie n’est pas encore enregistrée.'
+      : 'Ce bilan a été supprimé depuis que tu as ouvert la fiche. Ta saisie n’est pas encore enregistrée.';
+    $('ev-msg-' + periode).innerHTML = '<div class="ev-erreur ev-conflit">' + esc(texte)
+      + '<div class="ev-actions"><button type="button" class="ev-btn" data-conflit="voir">Voir ' + (actuel ? 'sa version' : 'la fiche à jour') + ' (ma saisie est perdue)</button>'
+      + '<button type="button" class="ev-btn ev-btn-danger" data-conflit="remplacer">Remplacer par ma saisie</button></div></div>';
+    return false;
+  }
+  function trancherConflit(choix, bouton) {
+    var c = etat.conflit;
+    if (!c) return;
+    etat.conflit = null;
+    etat.lus[c.periode] = empreinte(c.actuel);
+    if (choix === 'remplacer') { etat.modifies[c.periode] = true; agirPeriode(c.action, c.periode, bouton); return; }
+    etat.dossier.bilans = (etat.dossier.bilans || []).filter(function (x) { return x.periode !== c.periode; });
+    if (c.actuel) remplacerBilan(c.actuel);
+    delete etat.modifies[c.periode];
+    delete etat.familles[c.periode];
+    rendre();
   }
 
   function rendreLien() {
@@ -541,10 +636,15 @@
     var imp = $('ev-imprimer');
     if (imp) imp.addEventListener('click', function () { window.print(); });
 
+    // v1.8 : #ev-page survit à rendre() ; ses écouteurs ne se posent qu'une fois.
+    if (etat.branche) return;
+    etat.branche = true;
     var page = $('ev-page');
     page.addEventListener('click', function (ev) {
       var cible = ev.target.closest('button');
       if (!cible || cible.disabled) return;
+      if (cible.id === 'ev-suite-go') { passerAuSuivant(cible); return; }
+      if (cible.getAttribute('data-conflit')) { trancherConflit(cible.getAttribute('data-conflit'), cible); return; }
       if (cible.classList.contains('ev-feu')) { basculerFeu(cible); return; }
       // v1.6 (D53) : points à travailler en 1 ou 2 (ouvrir / replier).
       var osc = cible.getAttribute('data-ouvrir-sc');
@@ -618,6 +718,7 @@
     return b;
   }
 
+  // v1.8 : renvoie true quand « enregistrer » a abouti (enchaînement, D13).
   async function agirPeriode(action, periode, bouton) {
     var zone = 'ev-msg-' + periode;
     message(zone, '');
@@ -627,10 +728,12 @@
       if (action === 'enregistrer' || action === 'publier') {
         // Publier enregistre d'abord la saisie en cours.
         if (action === 'enregistrer' || etat.modifies[periode] || !bilanDe(periode)) {
+          if (!(await verifierAvantEnregistrement(periode, action))) return false; // v1.8 (D14)
           var r = await SupabaseHub.saveEvalBilan(lireFormulaire(periode));
-          if (!r.ok) { message(zone, r.error); return; }
+          if (!r.ok) { message(zone, r.error); return false; }
           delete etat.modifies[periode];
           remplacerBilan(r.data);
+          etat.lus[periode] = empreinte(bilanDe(periode));
         }
         if (action === 'publier') {
           var b = bilanDe(periode);
@@ -638,9 +741,11 @@
           var rp = await SupabaseHub.statutEvalBilan(b.id, 'publier');
           if (!rp.ok) { rendre(); message(zone, rp.error); return; }
           remplacerBilan(rp.data);
+          etat.lus[periode] = empreinte(bilanDe(periode));
         }
         rendre();
         message(zone, action === 'publier' ? 'Bilan publié.' : 'Enregistré.', true);
+        return true;
       } else if (action === 'depublier') {
         if (etat.modifies[periode]) {
           message(zone, 'Enregistre d’abord tes modifications.');
@@ -650,6 +755,7 @@
         var rd = await SupabaseHub.statutEvalBilan(bilanDe(periode).id, 'depublier');
         if (!rd.ok) { message(zone, rd.error); return; }
         remplacerBilan(rd.data);
+        etat.lus[periode] = empreinte(bilanDe(periode));
         rendre();
         message('ev-msg-' + periode, 'Bilan repassé en brouillon.', true);
       } else if (action === 'supprimer') {
@@ -658,6 +764,7 @@
         if (!rs.ok) { message(zone, rs.error); return; }
         etat.dossier.bilans = (etat.dossier.bilans || []).filter(function (x) { return x.periode !== periode; });
         delete etat.modifies[periode];
+        etat.lus[periode] = '';
         rendre();
         message('ev-msg-' + periode, 'Brouillon supprimé.', true);
       }
@@ -779,6 +886,16 @@
       return;
     }
     etat.dossier = r.data;
+    noterLus(); // v1.8 (D14)
+    // v1.8 (D12) : ouverture depuis le suivi. Si la liste ne se charge pas,
+    // la fiche reste utilisable, sans le bloc « Enchaîner ».
+    if (params.get('depuis') === 'suivi' && SBC) {
+      etat.suivi = { f: SBC.lireFiltres(params), joueurs: null };
+      if (etat.suivi.f.categorie && typeof SupabaseHub.listSuiviBilans === 'function') {
+        var rs = await SupabaseHub.listSuiviBilans(etat.suivi.f.categorie);
+        if (rs.ok && rs.data) etat.suivi.joueurs = rs.data.joueurs || [];
+      }
+    }
     rendre();
     window.addEventListener('beforeunload', function (ev) {
       if (Object.keys(etat.modifies).length > 0) { ev.preventDefault(); ev.returnValue = ''; }
