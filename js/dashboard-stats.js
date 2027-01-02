@@ -35,10 +35,10 @@
  *   - RPC Phase 3.2 (sql/05-rpc-portail.sql)
  *   - RPC Phase 4.1.A bis (sql/09-rpc-equipes.sql) : count_equipes_actives
  *   - RPC Phase 4.2.B (sql/11-rpc-evenements.sql) :
- *       * get_prochain_evenement_par_equipe (utilisé pour carte 3 sidebar
- *         ET pour greeting J-N v2.3)
+ *       * get_evenements_a_venir, filtrée par catégorie (carte 3 sidebar
+ *         ET greeting J-N) — v2.5, remplace get_prochain_evenement_par_equipe
  *
- * Version : 2.3 — mai 2026 (Phase 4.4 P4-2 — greeting J-N AVANT MATCH)
+ * Version : 2.5 — janvier 2027 (FIX-PROCHAIN-EVENEMENT)
  *   v1.0 : tentait des SELECT directs (bloqués par RLS)
  *   v1.1 : utilise get_dashboard_stats agrégée
  *   v2.0 : Phase 3.2 — refonte portail (4 KPI + sidebar 3 cartes)
@@ -50,6 +50,13 @@
  *          formatTypeEvenement) partagés entre greeting et sidebar carte 3.
  *          Fallback gracieux : si pas d'événement → garde la date du jour
  *          (init immédiat au début du script).
+ *   v2.5 : FIX-PROCHAIN-EVENEMENT (02/01/2027). La carte 3 affichait
+ *          « AUCUN ÉVÉNEMENT » à tort : get_prochain_evenement_par_equipe
+ *          échoue (42P13, 20 colonnes déclarées / 25 reçues) et les
+ *          entraînements sont rattachés à la catégorie, pas à une équipe.
+ *          Recherche par catégorie active via getEvenementsAVenir. Type
+ *          `competition` (match, plateau, tournoi) reconnu dans la carte et
+ *          le greeting. ZÉRO SQL.
  */
 
 (function () {
@@ -100,6 +107,19 @@
     return Math.round((eventDateCivil - today) / (1000 * 60 * 60 * 24));
   }
 
+  // Décrit un événement de type `competition` : { type, nom }.
+  // L'adversaire vient de adversaire_nom, sinon du libellé
+  // ("Régionale 2 - J6 - VS Entente X" → "Entente X"). Un événement avec
+  // adversaire est un match, même s'il se joue dans un tournoi.
+  function decrireCompetition(evt) {
+    const libelle = (evt.libelle || '').trim();
+    const vs = libelle.match(/(?:^|\s)vs\.?\s+(.+)$/i);
+    const adversaire = (evt.adversaire_nom || '').trim() || (vs ? vs[1].trim() : '');
+    if (adversaire) return { type: 'Match', nom: adversaire, adversaire: true };
+    const types = { tournoi: 'Tournoi', plateau: 'Plateau', match_championnat: 'Match' };
+    return { type: types[evt.type_competition] || 'Compétition', nom: libelle, adversaire: false };
+  }
+
   // Humanise le type d'événement avec l'adversaire/le tournoi.
   // Retourne par exemple : 'Entraînement', 'Match vs ECLR', 'Tournoi : Les Gemmeurs'.
   // Utilisé pour la sidebar carte 3 (type=true → casse normale).
@@ -108,6 +128,11 @@
     const type = evt.type_evenement;
     if (type === 'entrainement') {
       return 'Entraînement';
+    }
+    if (type === 'competition') {
+      const c = decrireCompetition(evt);
+      if (!c.nom) return c.type;
+      return c.type + (c.adversaire ? ' vs ' : ' : ') + c.nom;
     }
     if (type === 'match' || type === 'journee_championnat') {
       return evt.adversaire_nom
@@ -142,8 +167,11 @@
 
     // Identifiant court de l'événement, sans préfixe "Match/Tournoi/..."
     // (le type est déjà dans le libellé)
+    const compet = type === 'competition' ? decrireCompetition(evt) : null;
     let identifiant;
-    if (type === 'match' || type === 'journee_championnat') {
+    if (compet) {
+      identifiant = ((compet.adversaire ? 'VS ' : '') + (compet.nom || compet.type)).toUpperCase();
+    } else if (type === 'match' || type === 'journee_championnat') {
       identifiant = evt.adversaire_nom ? ('VS ' + evt.adversaire_nom.toUpperCase()) : 'MATCH';
     } else if (type === 'tournoi') {
       const libelle = evt.libelle || '';
@@ -161,7 +189,8 @@
 
     // Libellé du type pour le greeting (UPPERCASE, sans adversaire/lieu)
     let typeUpper;
-    if (type === 'entrainement')               typeUpper = 'ENTRAÎNEMENT';
+    if (compet)                                typeUpper = compet.type.toUpperCase();
+    else if (type === 'entrainement')          typeUpper = 'ENTRAÎNEMENT';
     else if (type === 'match')                 typeUpper = 'MATCH';
     else if (type === 'journee_championnat')   typeUpper = 'MATCH';
     else if (type === 'tournoi')               typeUpper = 'TOURNOI';
@@ -214,78 +243,33 @@
   // (droits vides OU incident technique). Décision Manu D-a : retrait TOTAL.
 
   // ------------------------------------------------------------
-  // Périmètre catégorie active → équipes (propagation multi-cat)
+  // Prochain événement de la catégorie active
   // ------------------------------------------------------------
-  // Le Dashboard ne PORTE pas de sélecteur de catégorie (c'est un
-  // tableau de bord, pas un écran de travail catégorie-porté) : il
-  // REFLÈTE la catégorie active mémorisée (clé localStorage partagée
-  // mom_hub.categorie_active, alimentée par les écrans qui ont le
-  // sélecteur). Cohérence inter-écrans gratuite.
+  // Le Dashboard ne PORTE pas de sélecteur de catégorie : il REFLÈTE la
+  // catégorie active mémorisée (clé localStorage partagée
+  // mom_hub.categorie_active, alimentée par les écrans à sélecteur).
   //
-  // La carte 3 (« prochain événement ») est un SINGLETON temporel :
-  // l'agrégation de toutes les équipes de la catégorie active a un
-  // sens ici (≠ compo/séance qui sont par équipe). On garde le
-  // prochain événement le plus proche dans le futur, toutes équipes
-  // de la catégorie active confondues.
-  //
-  // Garde-fou non-régression : catégorie mono-équipe (cas réel
-  // actuel : M14 = 1 équipe) → 1 appel → résultat identique à avant.
-  async function _dashResoudreEquipesActives() {
-    // Socle absent / ancien → aucune équipe (dégradation honnête, plus de M14).
-    if (typeof SupabaseHub === 'undefined'
-        || typeof SupabaseHub.resoudrePerimetreCategories !== 'function'
-        || typeof SupabaseHub.listEquipes !== 'function') {
-      return [];
-    }
-    let perimetre;
-    try {
-      perimetre = await SupabaseHub.resoudrePerimetreCategories();
-    } catch (e) {
-      console.warn('MOM Hub Dashboard: périmètre catégories indisponible.', e);
-      return [];
-    }
-    // Aucun droit / pas de catégorie active → aucune équipe (honnête).
-    if (!perimetre || perimetre.vide || !perimetre.active) {
-      return [];
-    }
-    let equipes;
-    try {
-      equipes = await SupabaseHub.listEquipes(perimetre.active);
-    } catch (e) {
-      console.warn('MOM Hub Dashboard: listEquipes indisponible.', e);
-      return [];
-    }
-    const ids = (Array.isArray(equipes) ? equipes : [])
-      .map(function (eq) { return eq && eq.id; })
-      .filter(Boolean);
-    // Catégorie active sans équipe en base → aucune équipe (carte 3 honnête
-    // « AUCUN ÉVÉNEMENT » plutôt qu'un repli M14 trompeur).
-    return ids;
-  }
-
-  // Prochain événement parmi N équipes de la catégorie active :
-  // 1 appel getProchainEvenementParEquipe par équipe → on garde le
-  // plus proche (date_debut min). N=1 → strictement équivalent à
-  // l'appel unique d'origine (garde-fou mono-catégorie).
+  // Recherche par CATÉGORIE et non par équipe (v2.5) : les entraînements
+  // ne sont rattachés à aucune équipe. 60 jours d'abord, comme Séance et
+  // Compositions ; un an si rien (intersaison). La RPC trie par date_debut.
+  // Aucun droit, pas de catégorie ou incident → null (« AUCUN ÉVÉNEMENT »).
   async function _dashProchainEvtCategorieActive() {
-    const equipes = await _dashResoudreEquipesActives();
-    const listes = await Promise.all(
-      equipes.map(function (eqId) {
-        return SupabaseHub.getProchainEvenementParEquipe(eqId)
-          .catch(function () { return null; });
-      })
-    );
-    var meilleur = null;
-    for (var i = 0; i < listes.length; i++) {
-      var evt = listes[i];
-      if (!evt || !evt.date_debut) continue;
-      if (meilleur === null) { meilleur = evt; continue; }
-      // Plus proche dans le temps = date_debut la plus petite.
-      if (new Date(evt.date_debut) < new Date(meilleur.date_debut)) {
-        meilleur = evt;
-      }
+    if (typeof SupabaseHub.resoudrePerimetreCategories !== 'function'
+        || typeof SupabaseHub.getEvenementsAVenir !== 'function') {
+      return null;
     }
-    return meilleur;
+    try {
+      const perimetre = await SupabaseHub.resoudrePerimetreCategories();
+      if (!perimetre || perimetre.vide || !perimetre.active) return null;
+      let evts = await SupabaseHub.getEvenementsAVenir(null, 60, perimetre.active);
+      if (!evts.length) {
+        evts = await SupabaseHub.getEvenementsAVenir(null, 365, perimetre.active);
+      }
+      return evts[0] || null;
+    } catch (e) {
+      console.warn('MOM Hub Dashboard: prochain événement indisponible.', e);
+      return null;
+    }
   }
 
   // ============================================================
@@ -425,7 +409,7 @@
       }
 
       console.log(
-        '%c✅ MOM Hub Dashboard v2.4: stats mises à jour depuis Supabase',
+        '%c✅ MOM Hub Dashboard v2.5: stats mises à jour depuis Supabase',
         'color: #2d7a3e; font-weight: bold;',
         {
           nbPersonnes:     nbPersonnes,
