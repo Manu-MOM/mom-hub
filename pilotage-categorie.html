@@ -146,6 +146,13 @@
       <span>📝 Évals match — retours aux joueurs après chaque match</span>
       <span class="ss-pp-lien__fleche">Évaluer un match →</span>
     </a>
+    <!-- SUIVI-BILANS L2 (FAIT FOI gelé 02/01/2027, D5) : tableau des bilans
+         de période faits et oubliés (suivi-bilans.html). Lecture gardée par
+         la RPC lister_suivi_bilans (sql_303). -->
+    <a class="ss-pp-lien" id="ss-bilans-lien" href="suivi-bilans.html" hidden>
+      <span>📋 Suivi des bilans — qui a son bilan, qui l’attend encore</span>
+      <span class="ss-pp-lien__fleche">Ouvrir →</span>
+    </a>
     <main id="ss-pilotage"><p class="ss-load">Initialisation…</p></main>
   </div>
   <footer>MOM Hub · pilotage de saison — Mutzig Ovalie Molsheim</footer>
@@ -277,6 +284,11 @@
         if (!lien) return;
         lien.hidden = !catId;
         if (catId) lien.href = 'eval-match.html?categorie=' + encodeURIComponent(catId);
+        // SUIVI-BILANS L2 (D5) : même règle d'affichage.
+        var lienB = document.getElementById('ss-bilans-lien');
+        if (!lienB) return;
+        lienB.hidden = !catId;
+        if (catId) lienB.href = 'suivi-bilans.html?categorie=' + encodeURIComponent(catId);
       }
 
       // Rendu transverse : barre de sélection + zone de pilotage rafraîchie au choix.
