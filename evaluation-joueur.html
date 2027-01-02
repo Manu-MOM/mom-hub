@@ -22,7 +22,10 @@
        --niv / --niv-txt venues du référentiel), ancienne échelle
        (.ev-ancien, .ev-feux-zone), lien et repli des points à travailler
        en 1 ou 2 (.ev-sc-lien, .ev-sc-tete, .ev-sc-replier). Logique :
-       js/evaluation-joueur.js v1.6. Ajout pur : aucune règle modifiée. -->
+       js/evaluation-joueur.js v1.6. Ajout pur : aucune règle modifiée.
+       SUIVI-BILANS lot L3 (02/01/2027, D12–D14) : bloc « Enchaîner »
+       (.ev-suite) et choix en cas de modification par un autre coach
+       (.ev-conflit). Logique : js/evaluation-joueur.js v1.8. -->
   <style>
     :root {
       --ev-feu-v: #2d7a3e; --ev-feu-o: #b86e0a; --ev-feu-r: #c73e3e;
@@ -130,12 +133,20 @@
     .ev-sc-tete { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
     .ev-sc-replier { font: inherit; font-size: .8rem; color: var(--ink-mute, #6b7a6f); background: none; border: 0; cursor: pointer;
       min-height: 36px; padding: 0 .4rem; text-decoration: underline; }
+    /* --- SUIVI-BILANS L3 --- */
+    .ev-suite { background: var(--ev-doux); border: 1px solid var(--ev-bord); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: 1.1rem; }
+    .ev-suite h2 { margin: 0 0 .6rem; font-family: 'Oswald', sans-serif; font-size: 1.15rem; font-weight: 600; }
+    .ev-suite-ligne { display: flex; flex-wrap: wrap; gap: .7rem 1rem; align-items: flex-end; }
+    .ev-suite-ligne label { display: flex; flex-direction: column; gap: .25rem; flex: 1 1 280px; max-width: 460px; font-size: .85rem; font-weight: 700; }
+    .ev-suite select { font: inherit; font-size: 1rem; font-weight: 500; color: inherit; min-height: 44px; padding: 0 .6rem; border: 1px solid #a89b78; border-radius: 8px; background: #fff; width: 100%; }
+    .ev-suite p { margin: .6rem 0 0; font-size: .88rem; color: var(--ink-soft, #2a4836); }
+    .ev-conflit .ev-actions { margin-top: .5rem; }
     @media (max-width: 720px) {
       .ev-critere { grid-template-columns: 1fr; gap: .45rem; }
       .ev-sc-cases { grid-template-columns: 1fr; }
     }
     @media print {
-      .topbar, .hub-nav, footer, .ev-actions, .ev-retour, .ev-btn, #ev-bloc-lien { display: none !important; }
+      .topbar, .hub-nav, footer, .ev-actions, .ev-retour, .ev-btn, #ev-bloc-lien, .ev-suite { display: none !important; }
       .ev-bloc { break-inside: avoid; }
     }
   </style>
@@ -183,6 +194,7 @@
   <script src="js/supabase-client.js"></script>
   <script src="js/season-pill.js"></script>
   <script src="js/criteres-eval.js"></script>
+  <script src="js/suivi-bilans-commun.js"></script>
   <script src="js/evaluation-joueur.js"></script>
   <script>
     /* Boot topbar (patron parcours-performance.html) : anonyme → login.html ;
