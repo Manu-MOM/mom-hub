@@ -1,6 +1,10 @@
 /* =====================================================================
  * suivi-bilans.js — Suivi des bilans d'une catégorie (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.2 — 2 janvier 2027 — SUIVI-BILANS, retour de Manu
+ *   v1.2 : la case « Afficher les non concernés » n'affiche plus qu'eux.
+ *          Elle équivaut au compteur « Non concernés » et reste d'accord
+ *          avec lui. Remplace l'affichage en tête de liste de la v1.1.
  * Version : v1.1 — 2 janvier 2027 — SUIVI-BILANS, retour de Manu
  *   v1.1 : la case « Afficher les non concernés » les montre en tête de
  *          liste (ils étaient tout en bas) et annule le filtre de statut qui
@@ -9,7 +13,7 @@
  *   FAIT FOI Conception-SUIVI-BILANS-v1 (gelé par Manu le 02/01/2027),
  *   sql_303, supabase-client v2.05, js/suivi-bilans-commun.js v1.0.
  *   suivi-bilans.html?categorie=<id>[&periode=…&club=…&niveau=…&statut=…
- *   &groupe=…&nc=1]. Qui a son bilan, qui l'attend encore (D5–D11) ;
+ *   &groupe=…]. Qui a son bilan, qui l'attend encore (D5–D11) ;
  *   jamais le contenu du bilan (D15). Droits portés par les RPC.
  * ===================================================================== */
 (function () {
@@ -72,7 +76,7 @@
       + '<label>Regrouper par<select id="sb-groupe">' + options([['', 'Sans groupe'], ['club', 'Club']].concat(aNiveaux ? [['niveau', 'Niveau']] : []), f.groupe) + '</select></label>'
       + '<button type="button" class="sb-btn" id="sb-effacer">Effacer les filtres</button></div>'
       + '<div class="sb-ligne"><p id="sb-message" aria-live="polite"></p>'
-      + '<label class="sb-case"><input type="checkbox" id="sb-nc"' + (f.nc ? ' checked' : '') + '> Afficher les non concernés</label></div>'
+      + '<label class="sb-case"><input type="checkbox" id="sb-nc"' + (f.statut === 'nc' ? ' checked' : '') + '> Afficher les non concernés</label></div>'
       + '<div id="sb-tableaux"></div>'
       + '<p class="sb-note">' + (aNiveaux ? 'Niveau joué : celui où le joueur a le plus de matchs de championnat cette saison. À égalité, « Les deux ». ' : '')
       + 'Un brouillon n’est pas visible du joueur. Les non concernés ne comptent pas dans l’avancement.</p>';
@@ -121,11 +125,9 @@
 
     var vus = base.filter(function (j) {
       var s = C.statutDe(j, p);
-      return f.statut ? s === f.statut : (f.nc || s !== 'nc');
+      return f.statut ? s === f.statut : s !== 'nc';
     }).sort(function (a, b) {
-      // v1.1 : les non concernés, quand on les demande, passent en premier.
-      return ((C.statutDe(b, p) === 'nc') - (C.statutDe(a, p) === 'nc'))
-        || C.STATUTS.indexOf(C.statutDe(a, p)) - C.STATUTS.indexOf(C.statutDe(b, p)) || C.parNom(a, b);
+      return C.STATUTS.indexOf(C.statutDe(a, p)) - C.STATUTS.indexOf(C.statutDe(b, p)) || C.parNom(a, b);
     });
     var cles = f.groupe === 'club' ? etat.clubs : (f.groupe === 'niveau' ? etat.niveaux : ['']);
     var de = f.groupe === 'club' ? C.clubDe : C.niveauDe;
@@ -142,9 +144,8 @@
         + '<table class="sb-table">' + entete + '<tbody>' + l.map(ligne).join('') + '</tbody></table></section>';
     }).join('');
     $('sb-tableaux').innerHTML = html || '<p class="sb-vide">Aucun joueur ne correspond à ces filtres.</p>';
-    var nbNc = f.nc && !f.statut ? nb(vus, 'nc') : 0;
-    annoncer(vus.length + (vus.length > 1 ? ' joueurs affichés' : ' joueur affiché')
-      + (f.nc && !f.statut ? (nbNc ? ', dont ' + nbNc + (nbNc > 1 ? ' non concernés' : ' non concerné') : ' (aucun non concerné)') : ''));
+    annoncer(vus.length + (vus.length > 1 ? ' joueurs affichés' : ' joueur affiché'));
+    $('sb-nc').checked = f.statut === 'nc'; // v1.2 : case et compteur d'accord
     history.replaceState(null, '', C.adresseSuivi(f)); // le retour garde les filtres
   }
 
@@ -184,8 +185,7 @@
       var k = { 'sb-periode': 'periode', 'sb-club': 'club', 'sb-niveau': 'niveau', 'sb-groupe': 'groupe' }[ev.target.id];
       if (k) etat.f[k] = ev.target.value;
       else if (ev.target.id === 'sb-nc') {
-        etat.f.nc = ev.target.checked ? '1' : '';
-        etat.f.statut = ''; // v1.1 : sinon le filtre de statut masque l'effet de la case
+        etat.f.statut = ev.target.checked ? 'nc' : ''; // v1.2
       }
       else return;
       rendreListe();
@@ -200,7 +200,7 @@
         var meme = page.querySelector('[data-statut="' + s + '"]');
         if (meme) meme.focus();
       } else if (b.id === 'sb-effacer') {
-        ['club', 'niveau', 'statut', 'groupe', 'nc'].forEach(function (k) { etat.f[k] = ''; });
+        ['club', 'niveau', 'statut', 'groupe'].forEach(function (k) { etat.f[k] = ''; });
         rendreCadre();
       } else if (b.hasAttribute('data-nc')) {
         marquer(b);
@@ -218,6 +218,7 @@
 
   async function demarrer() {
     etat.f = C.lireFiltres(new URLSearchParams(window.location.search));
+    if (etat.f.nc) { etat.f.statut = 'nc'; etat.f.nc = ''; } // v1.2 : anciennes adresses (nc=1)
     if (!etat.f.categorie) { erreurPage('Aucune catégorie indiquée. Ouvre cette page depuis le pilotage de la catégorie.'); return; }
     if (!window.SupabaseHub || typeof SupabaseHub.listSuiviBilans !== 'function') {
       erreurPage('Client Supabase indisponible (version trop ancienne ?).'); return;
