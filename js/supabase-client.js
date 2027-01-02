@@ -18,6 +18,12 @@
  *   Pour l'accès aux données sensibles, l'utilisateur doit s'authentifier
  *   via Magic Link (Phase 2.5).
  *
+ * Version : 2.05 — 2 janvier 2027
+ *   v2.05 : SUIVI-BILANS (sql_303, FAIT FOI Conception-SUIVI-BILANS-v1).
+ *          + listSuiviBilans(cat, saison?) : joueurs d'une catégorie, niveau
+ *          joué et état de leurs bilans, sans leur contenu ;
+ *          + marquerNonConcerne(personne, periode, oui/non, saison?).
+ *          Aucun autre changement.
  * Version : 2.04 — 29 décembre 2026
  *   v2.04 : CODAGE-VIDEO (sql_300, FAIT FOI Conception-CODAGE-VIDEO-v1).
  *          + codageVideo(nom, params) : fonctions codage_video_* ;
@@ -5690,6 +5696,26 @@
         return { ok: false, error: 'Action invalide' };
       }
       return _evalRpc('statut_eval_bilan', { p_id: id, p_action: action }, 'statutEvalBilan');
+    },
+
+    /** v2.05 — Suivi des bilans d'une catégorie (saison active par défaut). */
+    async listSuiviBilans(categorieId, saisonId) {
+      if (!categorieId) return { ok: false, error: 'catégorie requise' };
+      return _evalRpc('lister_suivi_bilans', {
+        p_categorie_id: categorieId,
+        p_saison_id: saisonId || null
+      }, 'listSuiviBilans');
+    },
+
+    /** v2.05 — Pose ou enlève « Non concerné » (refusé si un bilan existe). */
+    async marquerNonConcerne(personneId, periode, nonConcerne, saisonId) {
+      if (!personneId) return { ok: false, error: 'personne_id requis' };
+      return _evalRpc('marquer_non_concerne', {
+        p_personne_id: personneId,
+        p_periode: periode,
+        p_non_concerne: !!nonConcerne,
+        p_saison_id: saisonId || null
+      }, 'marquerNonConcerne');
     },
 
     /** Matchs d'une catégorie (saison active par défaut) + avancement des évals. */
