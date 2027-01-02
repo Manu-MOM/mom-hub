@@ -1,6 +1,10 @@
 /* =====================================================================
  * suivi-bilans.js — Suivi des bilans d'une catégorie (MOM Hub)
  * ---------------------------------------------------------------------
+ * Version : v1.1 — 2 janvier 2027 — SUIVI-BILANS, retour de Manu
+ *   v1.1 : la case « Afficher les non concernés » les montre en tête de
+ *          liste (ils étaient tout en bas) et annule le filtre de statut qui
+ *          les masquait ; le message indique leur nombre.
  * Version : v1.0 — 2 janvier 2027 — SUIVI-BILANS, lot L2
  *   FAIT FOI Conception-SUIVI-BILANS-v1 (gelé par Manu le 02/01/2027),
  *   sql_303, supabase-client v2.05, js/suivi-bilans-commun.js v1.0.
@@ -119,7 +123,9 @@
       var s = C.statutDe(j, p);
       return f.statut ? s === f.statut : (f.nc || s !== 'nc');
     }).sort(function (a, b) {
-      return C.STATUTS.indexOf(C.statutDe(a, p)) - C.STATUTS.indexOf(C.statutDe(b, p)) || C.parNom(a, b);
+      // v1.1 : les non concernés, quand on les demande, passent en premier.
+      return ((C.statutDe(b, p) === 'nc') - (C.statutDe(a, p) === 'nc'))
+        || C.STATUTS.indexOf(C.statutDe(a, p)) - C.STATUTS.indexOf(C.statutDe(b, p)) || C.parNom(a, b);
     });
     var cles = f.groupe === 'club' ? etat.clubs : (f.groupe === 'niveau' ? etat.niveaux : ['']);
     var de = f.groupe === 'club' ? C.clubDe : C.niveauDe;
@@ -136,7 +142,9 @@
         + '<table class="sb-table">' + entete + '<tbody>' + l.map(ligne).join('') + '</tbody></table></section>';
     }).join('');
     $('sb-tableaux').innerHTML = html || '<p class="sb-vide">Aucun joueur ne correspond à ces filtres.</p>';
-    annoncer(vus.length + (vus.length > 1 ? ' joueurs affichés' : ' joueur affiché'));
+    var nbNc = f.nc && !f.statut ? nb(vus, 'nc') : 0;
+    annoncer(vus.length + (vus.length > 1 ? ' joueurs affichés' : ' joueur affiché')
+      + (f.nc && !f.statut ? (nbNc ? ', dont ' + nbNc + (nbNc > 1 ? ' non concernés' : ' non concerné') : ' (aucun non concerné)') : ''));
     history.replaceState(null, '', C.adresseSuivi(f)); // le retour garde les filtres
   }
 
@@ -175,7 +183,10 @@
     page.addEventListener('change', function (ev) {
       var k = { 'sb-periode': 'periode', 'sb-club': 'club', 'sb-niveau': 'niveau', 'sb-groupe': 'groupe' }[ev.target.id];
       if (k) etat.f[k] = ev.target.value;
-      else if (ev.target.id === 'sb-nc') etat.f.nc = ev.target.checked ? '1' : '';
+      else if (ev.target.id === 'sb-nc') {
+        etat.f.nc = ev.target.checked ? '1' : '';
+        etat.f.statut = ''; // v1.1 : sinon le filtre de statut masque l'effet de la case
+      }
       else return;
       rendreListe();
     });
